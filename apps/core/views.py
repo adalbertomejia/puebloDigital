@@ -232,9 +232,15 @@ def exportar_ciudadanos_csv(request):
     return response
 
 
+def _puede_guardar_ciudadano(usuario, accion):
+    return _puede_modificar_padron(usuario, accion) and permiso_global_de_modelo(
+        usuario, "core.view_ciudadano",
+    )
+
+
 def _guardar_ciudadano(request, pk=None):
     accion = "change" if pk else "add"
-    if not _puede_modificar_padron(request.user, accion) or not permiso_global_de_modelo(request.user, "core.view_ciudadano"):
+    if not _puede_guardar_ciudadano(request.user, accion):
         raise Http404
     ciudadano = get_object_or_404(Ciudadano.objects.visibles_para(request.user), pk=pk) if pk else None
     form = CiudadanoOperativoForm(request.POST if request.method == "POST" else None, instance=ciudadano)
@@ -403,7 +409,6 @@ def control_agua(request):
     }
     return render(request, "dashboard/control_agua.html", context)
 
-@login_required
 def home(request):
     return render(request, "home.html")
 
@@ -482,7 +487,9 @@ def dashboard_operativo(request):
 
     context = {
         "q": q,
-        "puede_editar_ciudadanos": _puede_modificar_padron(request.user, "change") and permiso_global_de_modelo(request.user, "core.view_ciudadano"),
+        "puede_editar_ciudadanos": _puede_guardar_ciudadano(request.user, "change"),
+        "puede_registrar_ciudadano": _puede_guardar_ciudadano(request.user, "add"),
+        "puede_registrar_abono": puede_operar_finanzas(request.user),
         "metricas": metricas,
         "ciudadanos": ciudadanos_page,
         "actividad_reciente": actividad_reciente,
@@ -490,13 +497,6 @@ def dashboard_operativo(request):
         "tarjeta_faena": tarjeta_faena,
         "faenas_programadas": Faena.objects.visibles_para(request.user).annotate(total_registros=Count("registros", distinct=True)).filter(estado=Faena.Estados.PROGRAMADA, total_registros=0).order_by("fecha")[:10],
         "juntas_programadas": juntas_programadas,
-        "quick_links": {
-            "captura_faenas": f"{reverse('control_asistencias')}?tipo=faenas#faenas",
-            "captura_juntas": f"{reverse('control_asistencias')}?tipo=juntas#juntas",
-            "faena_add": reverse("crear_faena_operativa"),
-            "junta_add": reverse("crear_junta_operativa"),
-            "ciudadano_changelist": reverse("admin:core_ciudadano_changelist"),
-        },
     }
     if request.headers.get("HX-Request") == "true":
         return render(request, "dashboard/partials/inicio_ciudadanos_resultados.html", context)
@@ -971,6 +971,8 @@ def control_asistencias(request):
         "dashboard/control_asistencias.html",
         {
             "resumen": _attendance_summary(faenas, juntas),
+            "puede_crear_faena": _puede_crear_evento(request.user, Faena),
+            "puede_crear_junta": _puede_crear_evento(request.user, Junta),
             "faenas": faenas,
             "juntas": juntas,
             "faenas_page": faenas_page,

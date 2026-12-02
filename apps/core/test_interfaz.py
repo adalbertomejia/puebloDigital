@@ -26,6 +26,36 @@ class InterfazOperativaTests(TestCase):
         self.obligacion_ajena = ObligacionCiudadano.objects.create(concepto=otro, ciudadano=self.otro, monto_asignado=100)
         self.client.force_login(self.usuario)
 
+    def test_acciones_rapidas_respetan_permisos_y_asistencias_conserva_altas(self):
+        registrar = f'href="{reverse("crear_ciudadano_operativo")}"'
+        abono = f'href="{reverse("seleccionar_obligacion")}"'
+        faena = f'href="{reverse("crear_faena_operativa")}"'
+        junta = f'href="{reverse("crear_junta_operativa")}"'
+        inicio = self.client.get(reverse("dashboard_operativo"))
+        self.assertContains(inicio, abono)
+        self.assertNotContains(inicio, registrar)
+
+        self.client.force_login(self.admin)
+        inicio = self.client.get(reverse("dashboard_operativo"))
+        self.assertContains(inicio, registrar)
+        self.assertContains(inicio, abono)
+        self.assertLess(inicio.content.index(registrar.encode()), inicio.content.index(abono.encode()))
+        self.assertNotContains(inicio, faena)
+        self.assertNotContains(inicio, junta)
+        asistencias = self.client.get(reverse("control_asistencias"))
+        self.assertContains(asistencias, faena)
+        self.assertContains(asistencias, junta)
+
+        lector = get_user_model().objects.create_user(username="lector-ui")
+        asignar_cargo(user=lector, comite=self.comite, rol="LECTURA")
+        self.client.force_login(lector)
+        inicio = self.client.get(reverse("dashboard_operativo"))
+        self.assertNotContains(inicio, registrar)
+        self.assertNotContains(inicio, abono)
+        asistencias = self.client.get(reverse("control_asistencias"))
+        self.assertNotContains(asistencias, faena)
+        self.assertNotContains(asistencias, junta)
+
     def test_selector_busca_por_toma_y_no_filtra_datos_ajenos(self):
         url=reverse("ciudadano_financiero_autocomplete")
         datos=self.client.get(url,{"q":"T-UI-099"}).json()
@@ -140,3 +170,14 @@ class InterfazOperativaTests(TestCase):
         response=self.client.get(reverse("padron_ciudadanos"),{"q":"T-UI-099","orden_tabla":"campo_inexistente"})
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.context["ciudadanos"].paginator.count,1)
+
+
+class PortadaYAccionesRapidasTests(TestCase):
+    def test_portada_publica_ofrece_inicio_de_sesion_y_protege_el_panel(self):
+        portada = self.client.get(reverse("home"))
+        self.assertContains(portada, f'href="{reverse("login")}"')
+        self.assertNotContains(portada, f'href="{reverse("dashboard_operativo")}"')
+        self.assertRedirects(
+            self.client.get(reverse("dashboard_operativo")),
+            f'{reverse("login")}?next={reverse("dashboard_operativo")}',
+        )

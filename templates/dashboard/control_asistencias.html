@@ -5,6 +5,12 @@
 <nav class="pd-breadcrumbs" aria-label="Ruta de navegación"><a href="{% url 'dashboard_operativo' %}">Inicio</a> <span aria-hidden="true">›</span> <span aria-current="page">Control de Asistencias</span></nav>
 <header class="pd-page-heading">
   <div><h1>Control de Asistencias</h1><p>Administra la asistencia de faenas y juntas y consulta su avance operativo.</p></div>
+  {% if puede_crear_faena or puede_crear_junta %}
+  <div class="pd-actions">
+    {% if puede_crear_faena %}<a class="pd-button pd-button--primary" href="{% url 'crear_faena_operativa' %}">Crear faena</a>{% endif %}
+    {% if puede_crear_junta %}<a class="pd-button pd-button--secondary" href="{% url 'crear_junta_operativa' %}">Crear junta</a>{% endif %}
+  </div>
+  {% endif %}
 </header>
 
 <section class="pd-metrics" aria-label="Resumen de asistencias">

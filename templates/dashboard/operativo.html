@@ -21,11 +21,13 @@
   <article class="pd-panel">
     <h2 class="pd-section-title">Acciones rápidas</h2>
     <ul class="pd-action-list">
-      <li><a href="{% url 'control_asistencias' %}">Abrir Control de Asistencias</a></li>
-      <li><a href="{{ quick_links.captura_faenas }}">Capturar asistencias de Faenas</a></li>
-      <li><a href="{{ quick_links.captura_juntas }}">Capturar asistencias de Juntas</a></li>
-      <li><a href="{{ quick_links.faena_add }}">Crear nueva faena</a></li>
-      <li><a href="{{ quick_links.junta_add }}">Crear nueva junta</a></li>
+      {% if puede_registrar_ciudadano %}
+      <li><a class="pd-action-primary" href="{% url 'crear_ciudadano_operativo' %}">Registrar ciudadano</a></li>
+      {% endif %}
+      {% if puede_registrar_abono %}
+      <li><a href="{% url 'seleccionar_obligacion' %}">Registrar abono</a></li>
+      {% endif %}
+      <li><a href="{% url 'control_asistencias' %}">Control de Asistencias</a></li>
     </ul>
   </article>
 </section>

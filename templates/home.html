@@ -1,135 +1,39 @@
 {% load static %}
 <!doctype html>
-<html lang="es">
+<html lang="es-MX">
 <head>
   <meta charset="utf-8">
-  <title>Pueblo Digital</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="{% static 'css/public.css' %}">
-  <style>
-    :root {
-      --bg: #f4f6f8;
-      --surface: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
-      --border: #e2e8f0;
-      --primary: #0f172a;
-      --primary-hover: #1e293b;
-      --secondary: #ffffff;
-      --secondary-hover: #f8fafc;
-      --shadow: 0 18px 38px rgba(15, 23, 42, 0.08);
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 2rem 1rem;
-      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
-      background: radial-gradient(circle at top, #ffffff 0%, var(--bg) 62%);
-      color: var(--text);
-    }
-
-    .card {
-      width: 100%;
-      max-width: 760px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 2.5rem;
-      box-shadow: var(--shadow);
-    }
-
-    .eyebrow {
-      display: inline-block;
-      margin-bottom: .9rem;
-      font-size: .78rem;
-      letter-spacing: .08em;
-      text-transform: uppercase;
-      color: var(--muted);
-      font-weight: 600;
-    }
-
-    h1 {
-      margin: 0 0 .8rem;
-      font-size: clamp(1.8rem, 3vw, 2.3rem);
-      line-height: 1.2;
-    }
-
-    p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 1rem;
-      line-height: 1.6;
-      max-width: 60ch;
-    }
-
-    .actions {
-      margin-top: 2rem;
-      display: flex;
-      flex-wrap: wrap;
-      gap: .8rem;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 170px;
-      padding: .8rem 1.1rem;
-      border-radius: 10px;
-      text-decoration: none;
-      font-weight: 600;
-      border: 1px solid transparent;
-      transition: all .2s ease;
-    }
-
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    .btn-primary:hover {
-      background: var(--primary-hover);
-    }
-
-    .btn-secondary {
-      background: var(--secondary);
-      color: var(--text);
-      border-color: var(--border);
-    }
-
-    .btn-secondary:hover {
-      background: var(--secondary-hover);
-    }
-  </style>
+  <title>Pueblo Digital | Dahiedhi</title>
+  <link rel="stylesheet" href="{% static 'css/portada.css' %}">
 </head>
 <body>
-  <main class="card">
-    <span class="eyebrow">Sistema de gestión comunitaria</span>
-    <h1>Pueblo Digital</h1>
-    <p>
-      Plataforma administrativa para la organización vecinal y operativa de comités.
-      Desde aquí puedes acceder rápidamente a los módulos principales del sistema.
-    </p>
+  <div class="portada">
+    <header class="portada-header">
+      <a class="portada-marca" href="{% url 'home' %}">
+        <span class="portada-monograma" aria-hidden="true">PD</span>
+        Pueblo Digital
+      </a>
+    </header>
 
-    <div class="actions">
-      {% if user.is_authenticated %}
-        <a class="btn btn-primary" href="/dashboard/">Abrir Dashboard</a>
-        <a class="btn btn-secondary" href="/admin/">Panel Admin</a>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-secondary">Cerrar sesión</button>
-        </form>
-      {% else %}
-        <a class="btn btn-primary" href="/login/">Iniciar sesión</a>
-        <a class="btn btn-secondary" href="/admin/">Panel Admin</a>
-        <a class="btn btn-secondary" href="/dashboard/">Ver Dashboard</a>
-      {% endif %}
-    </div>
-  </main>
+    <main class="portada-contenido" aria-labelledby="titulo-portada">
+      <p class="portada-comunidad">Dahiedhi</p>
+      <h1 id="titulo-portada">Gestión<br> comunitaria</h1>
+      <p class="portada-descripcion">El espacio de trabajo de la Delegación y los comités para gestionar el padrón, las actividades y los recursos de la comunidad.</p>
+
+      <div class="portada-acciones">
+        {% if user.is_authenticated %}
+          <a class="portada-ingreso" href="{% url 'dashboard_operativo' %}">Abrir panel <span aria-hidden="true">→</span></a>
+          {% if user.is_staff %}<a class="portada-enlace" href="{% url 'admin:index' %}">Administración</a>{% endif %}
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="portada-enlace" type="submit">Cerrar sesión</button>
+          </form>
+        {% else %}
+          <a class="portada-ingreso" href="{% url 'login' %}">Iniciar sesión <span aria-hidden="true">→</span></a>
+        {% endif %}
+      </div>
+    </main>
+  </div>
 </body>
 </html>
