@@ -1,3 +1,4 @@
+from urllib.parse import urlencode
 from datetime import date
 
 from django.core.exceptions import ValidationError
@@ -174,16 +175,38 @@ class TerritorialInterfaceTests(TestCase):
         self.assertContains(response, "Manzana 4")
         self.assertContains(response, "Alcance")
 
-    def test_tarjetas_de_cada_seccion_se_organizan_con_flechas(self):
+    def test_tarjetas_visibles_con_estado_de_captura_y_conteo_total(self):
         Faena.objects.create(comite=self.comite, fecha=date.today(), descripcion="Faena adicional")
         response = self.get_response(core_views.control_asistencias, reverse("control_asistencias"))
 
-        self.assertContains(response, 'data-attendance-carousel', count=2)
-        self.assertContains(response, 'data-attendance-previous', count=2)
-        self.assertContains(response, 'data-attendance-next', count=2)
-        self.assertContains(response, 'data-attendance-slide hidden', count=2)
-        self.assertContains(response, "Faena 1 de 2")
-        self.assertContains(response, "Junta 1 de 2")
+        self.assertContains(response, 'class="pd-card asistencia-tarjeta"', count=4)
+        self.assertContains(response, "4 actividades")
+        self.assertContains(response, "Sin participantes registrados", count=2)
+        self.assertContains(response, "Captura pendiente", count=2)
+        self.assertContains(response, "<progress", count=2)
+
+    def test_busqueda_vacia_muestra_filtros_y_como_limpiar(self):
+        response = self.get_response(core_views.control_asistencias, reverse("control_asistencias") + "?q=inexistente")
+        self.assertContains(response, "0 actividades")
+        self.assertContains(response, "Búsqueda «inexistente»")
+        self.assertContains(response, "No se encontraron faenas.")
+        self.assertContains(response, "No se encontraron juntas.")
+
+    def test_detalle_y_captura_conservan_retorno_interno(self):
+        listado = reverse("control_asistencias")
+        retorno = f"{listado}?q=cuatro&faenas_page=2#faena-{self.faena.pk}"
+        detalle = reverse("control_asistencias_faena_detalle", args=[self.faena.pk])
+        captura = reverse("captura_asistencia_faena", args=[self.faena.pk])
+        for view, url in ((core_views.control_asistencias_faena_detalle, detalle),
+                          (core_views.captura_asistencia_faena, captura)):
+            with self.subTest(url=url):
+                response = self.get_response(view, url + "?" + urlencode({"return_to": retorno}), faena_id=self.faena.pk)
+                self.assertContains(response, f'href="{retorno.replace("&", "&amp;")}"')
+        externo = self.get_response(
+            core_views.control_asistencias_faena_detalle, detalle + "?return_to=//otro.example", faena_id=self.faena.pk,
+        )
+        self.assertContains(externo, f'href="{listado}"')
+        self.assertNotContains(externo, "otro.example")
 
     def test_csv_junta_incluye_contexto_legible(self):
         url = reverse("exportar_participantes_junta_csv", args=[self.junta.pk])

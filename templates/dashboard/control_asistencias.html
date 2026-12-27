@@ -13,18 +13,11 @@
   {% endif %}
 </header>
 
-<section class="pd-metrics" aria-label="Resumen de asistencias">
-  <article class="pd-metric"><p class="pd-metric__label">Faenas activas</p><p class="pd-metric__value">{{ resumen.faenas_activas }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Juntas activas</p><p class="pd-metric__value">{{ resumen.juntas_activas }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Eventos pendientes de captura</p><p class="pd-metric__value">{{ resumen.eventos_pendientes }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Asistencias pendientes</p><p class="pd-metric__value">{{ resumen.asistencias_pendientes }}</p></article>
-</section>
-
 <section class="pd-panel pd-filter-panel" aria-labelledby="attendance-filters-title">
   <h2 id="attendance-filters-title" class="pd-section-title">Filtrar actividades</h2>
   <form method="get" class="pd-form-grid">
     {% if tipo_activo %}<input type="hidden" name="tipo" value="{{ tipo_activo }}">{% endif %}
-    <div class="pd-form-group pd-form-group--wide"><label for="activity-q">Buscar actividad</label><span id="activity-q-hint" class="pd-hint">Descripción, comité, faena o junta.</span><input class="pd-input" id="activity-q" type="search" name="q" value="{{ filtros.q }}" aria-describedby="activity-q-hint"></div>
+    <div class="pd-form-group pd-form-group--wide"><label for="activity-q">Buscar por actividad, comité o estado</label><span id="activity-q-hint" class="pd-hint">Escribe una palabra clave para encontrar una actividad.</span><input class="pd-input" id="activity-q" type="search" maxlength="200" name="q" value="{{ filtros.q }}" aria-describedby="activity-q-hint"></div>
     <div class="pd-form-group"><label for="activity-scope">Alcance</label><select class="pd-select" id="activity-scope" name="alcance"><option value="todos">Todos</option>{% for value, label in alcances %}<option value="{{ value }}" {% if filtros.alcance == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
     <div class="pd-form-group"><label for="activity-block">Manzana</label><select class="pd-select" id="activity-block" name="manzana"><option value="todas">Todas las manzanas</option>{% for item in manzanas %}<option value="{{ item.pk }}" {% if filtros.manzana == item.pk|stringformat:'s' %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
     <div class="pd-form-group"><label for="activity-month">Mes</label><select class="pd-select" id="activity-month" name="mes"><option value="todos">Todos</option>{% for mes_value, mes_nombre in meses %}<option value="{{ mes_value }}" {% if filtros.mes == mes_value|stringformat:'s' %}selected{% endif %}>{{ mes_nombre }}</option>{% endfor %}</select></div>
@@ -33,7 +26,9 @@
   </form>
 </section>
 
-<div id="faenas" class="{% if tipo_activo == 'juntas' %}opacity-60{% endif %}">{% include 'dashboard/partials/eventos_asistencia.html' with titulo='Faenas' eventos=faenas page_obj=faenas_page empty_message='No hay faenas para seguimiento.' %}</div>
-<div id="juntas" class="{% if tipo_activo == 'faenas' %}opacity-60{% endif %}">{% include 'dashboard/partials/eventos_asistencia.html' with titulo='Juntas' eventos=juntas page_obj=juntas_page empty_message='No hay juntas para seguimiento.' %}</div>
+{% if filtros.q or filtros.alcance != 'todos' or filtros.manzana != 'todas' or filtros.mes != 'todos' or filtros.anio != 'todos' %}
+  {% include 'dashboard/partials/resultados_asistencia.html' with hay_filtros=True %}
+{% else %}
+  {% include 'dashboard/partials/resultados_asistencia.html' %}
+{% endif %}
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/control-asistencias.js' %}" defer></script>{% endblock %}

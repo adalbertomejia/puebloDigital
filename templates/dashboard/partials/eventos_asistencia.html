@@ -1,57 +1,74 @@
-<section style="margin-bottom: 2rem" aria-labelledby="{{ titulo|lower }}-title">
-  <div class="pd-page-heading" style="margin-bottom: .75rem">
+<section class="asistencia-grupo" id="{{ titulo|lower }}" aria-labelledby="{{ titulo|lower }}-title">
+  <header class="asistencia-grupo__header">
     <h2 id="{{ titulo|lower }}-title" class="pd-section-title">{{ titulo }}</h2>
-    <p class="pd-muted" style="margin: 0">Actividades más recientes primero.</p>
-  </div>
-  <div class="attendance-carousel" data-attendance-carousel data-carousel-label="{{ titulo|lower }}">
-    <div class="attendance-carousel__slides" aria-live="polite">
+    <span>{{ page_obj.paginator.count }} en total</span>
+  </header>
+
+  <div class="asistencia-grid">
     {% for evento in eventos %}
-      <article class="pd-card attendance-carousel__slide" data-attendance-slide {% if not forloop.first %}hidden{% endif %} aria-label="{{ titulo|slice:':-1' }} {{ forloop.counter }} de {{ eventos|length }}">
-        <header class="pd-card__header">
-          <div class="flex justify-between items-start gap-3">
-            <div>
-              <p class="pd-card__eyebrow">{% if titulo == 'Faenas' %}Faena{% else %}Junta{% endif %}</p>
-              <h3 class="pd-card__title">{{ evento.descripcion_operativa }}</h3>
-              <p class="pd-card__meta">{{ evento.comite.nombre }}</p>
-            </div>
-            <span class="pd-tag {% if evento.pendientes %}pd-tag--warning{% elif evento.estado_operacional == 'COMPLETADA' %}pd-tag--success{% else %}pd-tag--info{% endif %}">{{ evento.get_estado_display }} · {{ evento.estado_operacional }}</span>
-          </div>
-        </header>
-        <div class="pd-card__body">
-          <div class="pd-info-grid">
-            <div class="pd-info-item"><span class="pd-info-item__label">Fecha</span><span class="pd-info-item__value">{{ evento.fecha }}</span></div>
-            <div class="pd-info-item"><span class="pd-info-item__label">Alcance territorial</span><span class="pd-info-item__value">{% include "dashboard/components/alcance_badge.html" with evento=evento %}</span></div>
-          </div>
-          <div class="pd-card__metrics" aria-label="Resumen operativo">
-            <div class="pd-metric"><p class="pd-metric__label">Participantes</p><p class="pd-metric__value">{{ evento.total_participantes }}</p></div>
-            <div class="pd-metric"><p class="pd-metric__label">Registradas</p><p class="pd-metric__value">{{ evento.asistencias_registradas }}</p></div>
-            <div class="pd-metric"><p class="pd-metric__label">Pendientes</p><p class="pd-metric__value">{{ evento.pendientes }}</p></div>
-            <div class="pd-metric"><p class="pd-metric__label">Adeudos</p><p class="pd-metric__value">{{ evento.cantidad_adeudos }}</p></div>
-            <div class="pd-metric"><p class="pd-metric__label">Monto de adeudos</p><p class="pd-metric__value">${{ evento.monto_total_adeudos }}</p></div>
-          </div>
-          <div class="pd-progress">
-            <div class="pd-progress__label"><span>Avance de captura</span><span>{{ evento.porcentaje_asistencia }} %</span></div>
-            <div class="pd-progress__track" role="progressbar" aria-label="Avance de captura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ evento.porcentaje_asistencia }}"><div class="pd-progress__bar" style="width: {{ evento.porcentaje_asistencia }}%"></div></div>
-          </div>
+    <article class="pd-card asistencia-tarjeta" id="{{ tipo|lower }}-{{ evento.pk }}">
+      <header class="asistencia-tarjeta__header">
+        <div class="asistencia-tarjeta__tipo">
+          <span>{{ tipo }}</span>
+          <span class="pd-tag {% if evento.estado == 'REALIZADA' %}pd-tag--success{% elif evento.estado == 'CANCELADA' %}pd-tag--warning{% else %}pd-tag--info{% endif %}">{{ evento.get_estado_display }}</span>
         </div>
-        <footer class="pd-card__footer">
-          <div class="pd-actions">
-            <a href="{{ evento.detail_url }}" class="pd-button pd-button--secondary">Ver detalle</a>
-            {% if evento.total_participantes == 0 and evento.can_generate %}<form method="post" action="{{ evento.generate_url }}">{% csrf_token %}<button class="pd-button pd-button--success" type="submit">Generar registros</button></form>{% elif evento.pendientes > 0 and evento.can_capture %}<a href="{{ evento.capture_url }}" class="pd-button pd-button--warning">Capturar asistencia</a><a href="{{ evento.sequential_capture_url }}" class="pd-button pd-button--secondary">Captura presencial</a>{% elif evento.pendientes == 0 and evento.sequential_capture_url %}<a href="{{ evento.sequential_capture_url }}" class="pd-button pd-button--secondary">Ver resumen</a><span class="pd-tag pd-tag--success">Captura completada</span>{% endif %}
-            {% if evento.estado_edit_url %}<a href="{{ evento.estado_edit_url }}" class="pd-button pd-button--warning">Editar estado</a>{% endif %}
-            {% if evento.admin_change_url %}<a href="{{ evento.admin_change_url }}" class="pd-button pd-button--warning">Editar evento</a>{% endif %}
-          </div>
-        </footer>
-      </article>
-    {% empty %}<article class="pd-panel"><p class="pd-muted">{{ empty_message }}</p></article>{% endfor %}
+        <h3 class="asistencia-tarjeta__titulo">{{ evento.descripcion_operativa }}</h3>
+        <p class="asistencia-tarjeta__contexto">{{ evento.fecha|date:"j M Y" }} · {{ evento.comite.nombre|default:"Sin comité asignado" }}</p>
+        {% include "dashboard/components/alcance_badge.html" with evento=evento %}
+      </header>
+
+      <div class="asistencia-avance">
+        <p class="asistencia-avance__estado">{{ evento.estado_captura }}</p>
+        {% if evento.total_participantes %}
+          <progress value="{{ evento.asistencias_registradas }}" max="{{ evento.total_participantes }}" aria-label="Avance de captura de {{ evento.descripcion_operativa }}"></progress>
+          <dl class="asistencia-avance__cifras">
+            <div><dt>Participantes</dt><dd>{{ evento.total_participantes }}</dd></div>
+            <div><dt>Registradas</dt><dd>{{ evento.asistencias_registradas }}</dd></div>
+            <div><dt>Pendientes</dt><dd>{{ evento.pendientes }}</dd></div>
+          </dl>
+        {% endif %}
+      </div>
+
+      <footer class="asistencia-tarjeta__acciones">
+        {% if evento.can_capture %}
+          <a href="{{ evento.capture_url }}" class="pd-button pd-button--primary">Capturar asistencia</a>
+          <a href="{{ evento.detail_url }}" class="pd-button pd-button--secondary">Ver detalle</a>
+        {% elif not evento.total_participantes and evento.can_generate %}
+          <form method="post" action="{{ evento.generate_url }}">
+            {% csrf_token %}
+            <button class="pd-button pd-button--primary" type="submit">Generar registros</button>
+          </form>
+          <a href="{{ evento.detail_url }}" class="pd-button pd-button--secondary">Ver detalle</a>
+        {% else %}
+          <a href="{{ evento.detail_url }}" class="pd-button pd-button--primary">Ver detalle</a>
+        {% endif %}
+        {% if evento.sequential_capture_url or evento.estado_edit_url or evento.admin_change_url %}
+          <details class="asistencia-tarjeta__opciones">
+            <summary>Más acciones</summary>
+            <ul>
+              {% if evento.sequential_capture_url %}<li><a href="{{ evento.sequential_capture_url }}">{% if evento.pendientes %}Captura presencial{% else %}Ver resumen de captura{% endif %}</a></li>{% endif %}
+              {% if evento.estado_edit_url %}<li><a href="{{ evento.estado_edit_url }}">Editar estado</a></li>{% endif %}
+              {% if evento.admin_change_url %}<li><a href="{{ evento.admin_change_url }}">Editar evento</a></li>{% endif %}
+            </ul>
+          </details>
+        {% endif %}
+      </footer>
+    </article>
+    {% empty %}
+    <div class="pd-panel asistencia-vacio">
+      <p>{{ empty_message }}</p>
+      {% if hay_filtros %}<a href="{% url 'control_asistencias' %}#{{ titulo|lower }}">Limpiar filtros</a>{% endif %}
     </div>
-    {% if eventos|length > 1 %}
-      <nav class="attendance-carousel__controls" aria-label="Navegación entre {{ titulo|lower }}">
-        <button type="button" class="attendance-carousel__arrow" data-attendance-previous aria-label="Mostrar {{ titulo|lower }} anterior" disabled>←</button>
-        <span data-attendance-status>{{ titulo|slice:':-1' }} 1 de {{ eventos|length }}</span>
-        <button type="button" class="attendance-carousel__arrow" data-attendance-next aria-label="Mostrar {{ titulo|lower }} siguiente">→</button>
-      </nav>
-    {% endif %}
+    {% endfor %}
   </div>
-  {% if page_obj.paginator.num_pages > 1 %}<nav class="pd-pagination" aria-label="Paginación de {{ titulo|lower }}"><span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span><div class="pd-pagination__links">{% if page_obj.has_previous %}<a class="pd-button pd-button--secondary" rel="prev" href="?{{ page_obj.previous_querystring }}#{{ titulo|lower }}">Anterior</a>{% endif %}{% if page_obj.has_next %}<a class="pd-button pd-button--secondary" rel="next" href="?{{ page_obj.next_querystring }}#{{ titulo|lower }}">Siguiente</a>{% endif %}</div></nav>{% endif %}
+
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="pd-pagination" aria-label="Paginación de {{ titulo|lower }}">
+    <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+    <div class="pd-pagination__links">
+      {% if page_obj.has_previous %}<a class="pd-button pd-button--secondary" rel="prev" data-full-navigation href="?{{ page_obj.previous_querystring }}#{{ titulo|lower }}">Anterior</a>{% endif %}
+      {% if page_obj.has_next %}<a class="pd-button pd-button--secondary" rel="next" data-full-navigation href="?{{ page_obj.next_querystring }}#{{ titulo|lower }}">Siguiente</a>{% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </section>

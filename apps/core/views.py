@@ -752,7 +752,7 @@ def generar_registros_faena(request, faena_id):
         messages.success(request, f"Se crearon {creados} participantes de {faena.manzana}.")
     else:
         messages.success(request, f"Se crearon {creados} participantes para una faena de toda la comunidad.")
-    return redirect("dashboard_operativo")
+    return redirect(_retorno_asistencias(request, reverse("dashboard_operativo")))
 
 
 @login_required
@@ -775,7 +775,7 @@ def generar_registros_junta(request, junta_id):
         messages.success(request, f"Se crearon {creados} participantes de {junta.manzana}.")
     else:
         messages.success(request, f"Se crearon {creados} participantes para una junta de toda la comunidad.")
-    return redirect("dashboard_operativo")
+    return redirect(_retorno_asistencias(request, reverse("dashboard_operativo")))
 
 
 def _attendance_queryset(model, relation_name, pending_status, usuario=None):
@@ -820,57 +820,45 @@ def _attendance_queryset(model, relation_name, pending_status, usuario=None):
     )
 
 
+def _estado_captura(total, pendientes):
+    if not total:
+        return "Sin participantes registrados"
+    if pendientes:
+        return "Captura pendiente"
+    return "Captura completa"
+
+
+def _retorno_asistencias(request, default=None):
+    listado = reverse("control_asistencias")
+    retorno = request.GET.get("return_to", "")
+    if retorno.split("#", 1)[0].split("?", 1)[0] == listado and url_has_allowed_host_and_scheme(retorno, allowed_hosts=set()):
+        return retorno
+    return default or listado
+
+
+def _url_asistencia(url, retorno):
+    return f"{url}?{urlencode({'return_to': retorno})}"
+
+
 def _decorate_attendance_events(events, description_attr, admin_url_name, capture_url_name, detail_url_name, generate_url_name):
-    today = timezone.localdate()
-    decorated = []
     for event in events:
         total = event.total_participantes or 0
         registradas = event.asistencias_registradas or 0
         pendientes = event.pendientes or 0
-        if getattr(event, "estado", None) == "CANCELADA":
-            estado_operacional = "CANCELADA"
-            priority = 5
-        elif getattr(event, "estado", None) == "REALIZADA":
-            estado_operacional = "REALIZADA"
-            priority = 3
-        elif total == 0:
-            estado_operacional = "PROGRAMADA"
-            priority = 1 if event.fecha >= today else 4
-        elif pendientes:
-            estado_operacional = "REGISTROS_GENERADOS"
-            priority = 0
-        elif event.fecha >= today:
-            estado_operacional = "EN_CAPTURA"
-            priority = 2
-        else:
-            estado_operacional = "COMPLETADA"
-            priority = 3
-
         event.descripcion_operativa = getattr(event, description_attr)
-        event.estado_operacional = estado_operacional
+        event.estado_captura = _estado_captura(total, pendientes)
         event.porcentaje_asistencia = round((registradas / total) * 100) if total else 0
         event.cantidad_adeudos = event.cantidad_adeudos or 0
         event.monto_total_adeudos = event.monto_total_adeudos or 0
         event.can_capture = event.estado == event.Estados.PROGRAMADA and total > 0 and pendientes > 0
         event.estado_edit_url = reverse("editar_estado_evento", args=[event.__class__.__name__.lower(), event.pk])
-        event.operational_priority = priority
         event.admin_change_url = reverse(admin_url_name, args=[event.pk])
         event.capture_url = reverse(capture_url_name, args=[event.pk])
         event.sequential_capture_url = reverse(f"captura_asistencia_secuencial_{event.__class__.__name__.lower()}", args=[event.pk])
         event.generate_url = reverse(generate_url_name, args=[event.pk])
         event.detail_url = reverse(detail_url_name, args=[event.pk])
-        decorated.append(event)
 
-    return decorated
-
-
-def _attendance_summary(faenas, juntas):
-    return {
-        "faenas_activas": sum(1 for event in faenas if event.estado_operacional != "COMPLETADA"),
-        "juntas_activas": sum(1 for event in juntas if event.estado_operacional != "COMPLETADA"),
-        "eventos_pendientes": sum(1 for event in [*faenas, *juntas] if event.pendientes > 0),
-        "asistencias_pendientes": sum(event.pendientes for event in [*faenas, *juntas]),
-    }
+    return events
 
 
 MESES = [
@@ -955,12 +943,15 @@ def control_asistencias(request):
         "generar_registros_junta",
     )
     for evento in chain(faenas, juntas):
+        retorno = f"{request.get_full_path()}#{evento._meta.model_name}-{evento.pk}"
+        for atributo in ("detail_url", "capture_url", "sequential_capture_url", "generate_url"):
+            setattr(evento, atributo, _url_asistencia(getattr(evento, atributo), retorno))
         puede_operar = _puede_operar_evento(request.user, evento)
         evento.puede_operar = puede_operar
         evento.can_generate = puede_operar and evento.estado == evento.Estados.PROGRAMADA
         puede_capturar = _puede_capturar_evento(request.user, evento)
         evento.can_capture = evento.can_capture and puede_capturar
-        if not puede_capturar:
+        if not puede_capturar or evento.estado != evento.Estados.PROGRAMADA:
             evento.sequential_capture_url = ""
         if not puede_operar:
             evento.admin_change_url = ""
@@ -970,7 +961,7 @@ def control_asistencias(request):
         request,
         "dashboard/control_asistencias.html",
         {
-            "resumen": _attendance_summary(faenas, juntas),
+            "resultados": faenas_page.paginator.count + juntas_page.paginator.count,
             "puede_crear_faena": _puede_crear_evento(request.user, Faena),
             "puede_crear_junta": _puede_crear_evento(request.user, Junta),
             "faenas": faenas,
@@ -1015,6 +1006,12 @@ def _event_detail_context(event, registros, event_type, description, request=Non
     participantes = _filtrar_participantes(registros, params).select_related("ciudadano").order_by("estatus", "ciudadano__apellido_paterno", "ciudadano__apellido_materno", "ciudadano__nombre", "pk")
     pagina = Paginator(participantes, 25).get_page(params.get("page"))
     consulta = request.GET.copy() if request is not None else {}
+    consulta.pop("return_to", None)
+    detalle_params = consulta.copy()
+    retorno = _retorno_asistencias(request) if request is not None else ""
+    if request is not None and retorno != reverse("control_asistencias"):
+        detalle_params["return_to"] = retorno
+    detalle_querystring = urlencode(detalle_params, doseq=True)
     consulta.pop("page", None)
     return {
         "event": event,
@@ -1028,12 +1025,15 @@ def _event_detail_context(event, registros, event_type, description, request=Non
             "cantidad_adeudos": cantidad_adeudos,
             "monto_total_adeudos": monto_total_adeudos,
         },
-        "estado_operacional": event.estado if event.estado != event.Estados.PROGRAMADA else ("PROGRAMADA" if total == 0 else ("REGISTROS_GENERADOS" if pendientes else "COMPLETADA")),
+        "estado_captura": _estado_captura(total, pendientes),
         "can_capture": event.estado == event.Estados.PROGRAMADA and total > 0 and pendientes > 0,
         "participantes": pagina, "participantes_page": pagina, "hay_participantes": total > 0,
         "filtro_participante": params.get("q", ""), "filtro_estado": params.get("estado", ""),
         "estados_participante": RegistroFaena.Estatus.choices,
         "consulta_participantes": consulta.urlencode() if request is not None else "",
+        "detalle_actual": request.path + (f"?{detalle_querystring}" if detalle_querystring else "") if request is not None else "",
+        "list_url": retorno,
+        "return_to": detalle_params.get("return_to", ""),
     }
 
 
@@ -1096,8 +1096,9 @@ def control_asistencias_faena_detalle(request, faena_id):
     context = _event_detail_context(faena, faena.registros.all().visibles_para(request.user), "Faena", faena.descripcion, request)
     context["admin_change_url"] = reverse("editar_faena_operativa", args=[faena.pk]) if _puede_operar_evento(request.user, faena) else ""
     context["can_capture"] = context["can_capture"] and _puede_capturar_evento(request.user, faena)
-    context["capture_url"] = reverse("captura_asistencia_faena", args=[faena.pk])
-    context["sequential_capture_url"] = reverse("captura_asistencia_secuencial_faena", args=[faena.pk])
+    retorno = context["list_url"]
+    context["capture_url"] = _url_asistencia(reverse("captura_asistencia_faena", args=[faena.pk]), retorno)
+    context["sequential_capture_url"] = _url_asistencia(reverse("captura_asistencia_secuencial_faena", args=[faena.pk]), retorno)
     context["estado_edit_url"] = reverse("editar_estado_evento", args=["faena", faena.pk]) if _puede_operar_evento(request.user, faena) else ""
     context["export_csv_url"] = reverse("exportar_participantes_faena_csv", args=[faena.pk])
     return render(request, "dashboard/control_asistencias_detalle.html", context)
@@ -1109,8 +1110,9 @@ def control_asistencias_junta_detalle(request, junta_id):
     context = _event_detail_context(junta, junta.asistencias.all().visibles_para(request.user), "Junta", junta.tema, request)
     context["admin_change_url"] = reverse("editar_junta_operativa", args=[junta.pk]) if _puede_operar_evento(request.user, junta) else ""
     context["can_capture"] = context["can_capture"] and _puede_capturar_evento(request.user, junta)
-    context["capture_url"] = reverse("captura_asistencia_junta", args=[junta.pk])
-    context["sequential_capture_url"] = reverse("captura_asistencia_secuencial_junta", args=[junta.pk])
+    retorno = context["list_url"]
+    context["capture_url"] = _url_asistencia(reverse("captura_asistencia_junta", args=[junta.pk]), retorno)
+    context["sequential_capture_url"] = _url_asistencia(reverse("captura_asistencia_secuencial_junta", args=[junta.pk]), retorno)
     context["estado_edit_url"] = reverse("editar_estado_evento", args=["junta", junta.pk]) if _puede_operar_evento(request.user, junta) else ""
     context["export_csv_url"] = reverse("exportar_participantes_junta_csv", args=[junta.pk])
     return render(request, "dashboard/control_asistencias_detalle.html", context)
@@ -1347,7 +1349,10 @@ def _captura_asistencia(request, event_kind, event_id):
             if request.headers.get("X-Requested-With") == "XMLHttpRequest":
                 return JsonResponse({"ok": True, "updated": updated, "metrics": _capture_metrics(registros_qs)})
             messages.success(request, f"Se guardaron {updated} cambios de asistencia y se sincronizaron los adeudos con Tesorería.")
-            return redirect(config["capture_url"], event.pk)
+            destino = reverse(config["capture_url"], args=[event.pk])
+            if request.GET.get("return_to"):
+                destino = _url_asistencia(destino, _retorno_asistencias(request))
+            return redirect(destino)
 
     context = _event_detail_context(
         event,
@@ -1359,7 +1364,8 @@ def _captura_asistencia(request, event_kind, event_id):
         {
             "participantes": registros_qs,
             "status_choices": config["status_choices"],
-            "detail_url": reverse(config["detail_url"], args=[event.pk]),
+            "list_url": _retorno_asistencias(request),
+            "detail_url": _url_asistencia(reverse(config["detail_url"], args=[event.pk]), _retorno_asistencias(request)),
             "admin_change_url": reverse(config["admin_change_url"], args=[event.pk]) if _puede_operar_evento(request.user, event) else "",
             "capture_url": reverse(config["capture_url"], args=[event.pk]),
             "sequential_capture_url": reverse(config["sequential_capture_url"], args=[event.pk]),
@@ -1400,10 +1406,11 @@ def _captura_asistencia_secuencial(request, event_kind, event_id):
             "requires_normal_capture": payload["requires_normal_capture"],
             "normal_capture_url": payload["normal_capture_url"],
             "last_pending_message": payload["last_pending_message"],
-            "detail_url": reverse(config["detail_url"], args=[event.pk]),
+            "list_url": _retorno_asistencias(request),
+            "detail_url": _url_asistencia(reverse(config["detail_url"], args=[event.pk]), _retorno_asistencias(request)),
             "admin_change_url": reverse(config["admin_change_url"], args=[event.pk]) if _puede_operar_evento(request.user, event) else "",
             "capture_url": reverse(config["sequential_capture_url"], args=[event.pk]),
-            "bulk_capture_url": reverse(config["capture_url"], args=[event.pk]),
+            "bulk_capture_url": _url_asistencia(reverse(config["capture_url"], args=[event.pk]), _retorno_asistencias(request)),
             "estado_edit_url": reverse("editar_estado_evento", args=[event_kind, event.pk]) if _puede_operar_evento(request.user, event) else "",
         }
     )

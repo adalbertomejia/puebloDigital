@@ -16,7 +16,16 @@
     const tokens = event.target.value.trim().toLocaleLowerCase().split(/\s+/);
     rows.forEach(row => { row.hidden = !tokens.every(token => row.dataset.busqueda.toLocaleLowerCase().includes(token)); });
   });
-  if (!window.fetch) return;
+  window.addEventListener('beforeunload', event => {
+    if (dirty.size || saving) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+  if (!window.fetch) {
+    form.addEventListener('submit', () => dirty.clear());
+    return;
+  }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (saving) return;
@@ -51,5 +60,4 @@
       [...buttons, ...inputs].forEach(field => { field.disabled = false; });
     }
   });
-  window.addEventListener('beforeunload', event => { if (dirty.size || saving) { event.preventDefault(); event.returnValue = ''; } });
 })();

@@ -2,7 +2,7 @@
 {% block title %}Detalle de {{ event_type }}{% endblock %}
 {% block content %}
 {% include "dashboard/components/acciones_consulta.html" %}
-<nav class="text-sm mb-4 text-slate-500"><a href="{% url 'control_asistencias' %}">Control de Asistencias</a> / <span>{{ event_type }}</span></nav>
+<nav class="text-sm mb-4 text-slate-500"><a href="{{ list_url }}">Control de Asistencias</a> / <span>{{ event_type }}</span></nav>
 <section class="bg-white rounded-2xl border p-4 md:p-5 mb-6">
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
@@ -10,7 +10,8 @@
       <h3 class="text-2xl font-bold">{{ description }}</h3>
       <p class="text-slate-500">{{ event.fecha }} · {{ event.comite.nombre }}{% if event.lugar %} · {{ event.lugar }}{% endif %}</p>
       {% if event.alcance %}<p class="mt-1 text-sm font-medium">{% if event.manzana_id %}Manzana: {{ event.manzana }}{% else %}Alcance: Toda la comunidad{% endif %}</p>{% endif %}
-      <span class="inline-block mt-3 text-xs px-2 py-1 rounded-full bg-indigo-100 text-indigo-700">{{ event.get_estado_display }} · {{ estado_operacional }}</span>
+      <span class="inline-block mt-3 text-xs px-2 py-1 rounded-full bg-indigo-100 text-indigo-700">{{ event.get_estado_display }}</span>
+      <span class="pd-tag pd-tag--info">{{ estado_captura }}</span>
     </div>
     <div class="flex flex-wrap gap-2 text-sm">
       {% if can_capture %}<a href="{{ capture_url }}" class="pd-button pd-button--warning pd-button--sm">Capturar asistencia</a><a href="{{ sequential_capture_url }}" class="pd-button pd-button--success pd-button--sm">Captura presencial</a>{% endif %}
@@ -25,7 +26,7 @@
   <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Total participantes</p><p class="text-2xl font-bold">{{ metricas.total_participantes }}</p></article>
   <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Asistencias registradas</p><p class="text-2xl font-bold">{{ metricas.asistencias_registradas }}</p></article>
   <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Pendientes</p><p class="text-2xl font-bold">{{ metricas.pendientes }}</p></article>
-  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Porcentaje de asistencia</p><p class="text-2xl font-bold">{{ metricas.porcentaje_asistencia }}%</p></article>
+  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Avance de captura</p><p class="text-2xl font-bold">{% if hay_participantes %}{{ metricas.porcentaje_asistencia }}%{% else %}—{% endif %}</p></article>
   <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Adeudos</p><p class="text-2xl font-bold">{{ metricas.cantidad_adeudos }}</p></article>
   <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Monto total de adeudos</p><p class="text-2xl font-bold">${{ metricas.monto_total_adeudos }}</p></article>
 </section>
@@ -42,9 +43,10 @@
     </div>
   </div>
   <form method="get" class="flex flex-wrap gap-3 mb-4">
+    {% if return_to %}<input type="hidden" name="return_to" value="{{ return_to }}">{% endif %}
     <label>Nombre, contrato o toma<input class="pd-input" type="search" name="q" value="{{ filtro_participante }}"></label>
     <label>Estado<select class="pd-input" name="estado"><option value="">Todos</option>{% for valor, etiqueta in estados_participante %}<option value="{{ valor }}" {% if filtro_estado == valor %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}</select></label>
-    <button class="pd-button pd-button--primary">Buscar</button><a class="pd-button pd-button--secondary" href="{{ request.path }}">Limpiar</a>
+    <button class="pd-button pd-button--primary">Buscar</button><a class="pd-button pd-button--secondary" href="{{ request.path }}{% if return_to %}?return_to={{ return_to|urlencode }}{% endif %}">Limpiar</a>
   </form>
   <div class="overflow-x-auto">
     <table class="min-w-full text-sm">
@@ -52,7 +54,7 @@
       <tbody class="divide-y">
         {% for registro in participantes %}
           <tr>
-            <td class="py-2 pr-3 font-medium">{% if puede_consultar_padron %}<a class="text-teal-700 underline" href="{% url 'perfil_ciudadano' registro.ciudadano_id %}?return_to={{ request.get_full_path|urlencode }}" aria-label="Ver expediente de {{ registro.ciudadano.nombre_completo }}">{{ registro.ciudadano.nombre_completo }}</a>{% else %}{{ registro.ciudadano.nombre_completo }}{% endif %}</td>
+            <td class="py-2 pr-3 font-medium">{% if puede_consultar_padron %}<a class="text-teal-700 underline" href="{% url 'perfil_ciudadano' registro.ciudadano_id %}?return_to={{ detalle_actual|urlencode }}" aria-label="Ver expediente de {{ registro.ciudadano.nombre_completo }}">{{ registro.ciudadano.nombre_completo }}</a>{% else %}{{ registro.ciudadano.nombre_completo }}{% endif %}</td>
             <td class="py-2 pr-3">{{ registro.estatus }}</td>
             <td class="py-2 pr-3 text-slate-500">{{ registro.observaciones|default:'Sin observaciones' }}</td>
           </tr>
@@ -63,5 +65,5 @@
     </table>
   </div>
 </section>
-<nav class="pd-pagination" aria-label="Paginación de participantes"><span>Página {{ participantes_page.number }} de {{ participantes_page.paginator.num_pages }}</span>{% if participantes_page.has_previous %}<a href="?{{ consulta_participantes }}&amp;page={{ participantes_page.previous_page_number }}">Anterior</a>{% endif %}{% if participantes_page.has_next %}<a href="?{{ consulta_participantes }}&amp;page={{ participantes_page.next_page_number }}">Siguiente</a>{% endif %}</nav>
+<nav class="pd-pagination" aria-label="Paginación de participantes"><span>Página {{ participantes_page.number }} de {{ participantes_page.paginator.num_pages }}</span>{% if participantes_page.has_previous %}<a href="?{{ consulta_participantes }}&amp;page={{ participantes_page.previous_page_number }}{% if return_to %}&amp;return_to={{ return_to|urlencode }}{% endif %}">Anterior</a>{% endif %}{% if participantes_page.has_next %}<a href="?{{ consulta_participantes }}&amp;page={{ participantes_page.next_page_number }}{% if return_to %}&amp;return_to={{ return_to|urlencode }}{% endif %}">Siguiente</a>{% endif %}</nav>
 {% endblock %}

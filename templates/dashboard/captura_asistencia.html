@@ -3,7 +3,7 @@
 {% block title %}Captura de asistencia - {{ event_type }}{% endblock %}
 {% block content %}
 <nav class="text-sm mb-4 text-slate-500">
-  <a href="{% url 'control_asistencias' %}">Control de Asistencias</a> /
+  <a href="{{ list_url }}">Control de Asistencias</a> /
   <a href="{{ detail_url }}">{{ event_type }}</a> /
   <span>Captura</span>
 </nav>

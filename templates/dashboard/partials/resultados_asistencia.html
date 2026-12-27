@@ -1,0 +1,19 @@
+<div class="asistencia-resultados">
+  <p><strong>{{ resultados }} actividad{{ resultados|pluralize:"es" }}</strong>{% if hay_filtros %} con los filtros aplicados{% endif %}</p>
+  {% if hay_filtros %}
+  <ul class="asistencia-filtros" aria-label="Filtros activos">
+    {% if filtros.q %}<li>Búsqueda «{{ filtros.q }}»</li>{% endif %}
+    {% for valor, nombre in alcances %}{% if filtros.alcance == valor %}<li>{{ nombre }}</li>{% endif %}{% endfor %}
+    {% for manzana in manzanas %}{% if filtros.manzana == manzana.pk|stringformat:'s' %}<li>{{ manzana }}</li>{% endif %}{% endfor %}
+    {% for valor, nombre in meses %}{% if filtros.mes == valor|stringformat:'s' %}<li>{{ nombre }}</li>{% endif %}{% endfor %}
+    {% if filtros.anio != 'todos' %}<li>{{ filtros.anio }}</li>{% endif %}
+  </ul>
+  {% endif %}
+  <nav class="asistencia-saltos" aria-label="Ir al grupo de actividades">
+    <a href="#faenas">Faenas ({{ faenas_page.paginator.count }})</a>
+    <a href="#juntas">Juntas ({{ juntas_page.paginator.count }})</a>
+  </nav>
+</div>
+
+{% include 'dashboard/partials/eventos_asistencia.html' with titulo='Faenas' tipo='Faena' eventos=faenas page_obj=faenas_page empty_message='No se encontraron faenas.' %}
+{% include 'dashboard/partials/eventos_asistencia.html' with titulo='Juntas' tipo='Junta' eventos=juntas page_obj=juntas_page empty_message='No se encontraron juntas.' %}
