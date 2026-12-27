@@ -233,6 +233,25 @@ class BalanceRecursosTests(TestCase):
         self.assertEqual(c.esperado,480)
         self.assertEqual(recursos.resumen_fondo(self.fondo)["efectivo"],470)
 
+    def test_interfaz_indica_el_siguiente_paso_del_corte_segun_el_rol(self):
+        corte = self.enviar(contado=490, aclaracion="Faltante por revisar")
+
+        fondo = self.get(self.teso, "fondo_recurso_detalle", self.fondo.pk)
+        self.assertContains(fondo, "Ver corte en revisión")
+        self.assertNotContains(fondo, "Preparar corte para revisión")
+
+        preparador = self.get(self.teso, "corte_recurso_detalle", corte.pk)
+        self.assertContains(preparador, "Otra persona autorizada debe revisar")
+        self.assertNotContains(preparador, "Registrar decisión de revisión")
+
+        revisor = self.get(self.pres, "corte_recurso_detalle", corte.pk)
+        self.assertContains(revisor, "Solicitar aclaración")
+        self.assertNotContains(revisor, "Confirmar corte cuadrado")
+
+        recursos.revisar_corte(usuario=self.pres, corte=corte, accion="DEVOLVER", motivo="Recontar")
+        fondo = self.get(self.teso, "fondo_recurso_detalle", self.fondo.pk)
+        self.assertContains(fondo, "Preparar corte para revisión")
+
     def test_diferencia_solicitud_aclaracion_nuevo_envio_sin_editar_original(self):
         with self.assertRaises(ValidationError):self.enviar(contado=490)
         c=self.enviar(contado=490,aclaracion="Faltante por revisar")

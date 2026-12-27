@@ -145,7 +145,7 @@ def fondo_crear(request):
         else:
             messages.success(request,"Fondo registrado con su apertura documentada. No requiere revisión.")
             return redirect("fondo_recurso_detalle",fondo.pk)
-    return render(request,"dashboard/balance/formulario.html",{"form":form,"titulo":"Registrar recurso inicial", "descripcion":"La apertura representa dinero que ya existe. No selecciones abonos que ya estén incluidos en ella.", "cancelar":reverse("fondos_recursos")})
+    return render(request,"dashboard/balance/formulario.html",{"form":form,"titulo":"Registrar recurso inicial", "descripcion":"La apertura representa dinero que ya existe. No selecciones abonos que ya estén incluidos en ella.", "cancelar":reverse("fondos_recursos"), "guardar_label": "Registrar apertura"})
 
 
 @login_required
@@ -153,7 +153,13 @@ def fondo_crear(request):
 def fondo_detalle(request, pk):
     fondo = get_object_or_404(fondos_visibles(request.user), pk=pk)
     page=Paginator(fondo.movimientos.select_related("registrado_por").all(),25).get_page(request.GET.get("page"))
-    return render(request,"dashboard/balance/fondo_detalle.html",{"fondo":fondo,"saldo":recursos.resumen_fondo(fondo),"page":page,"gestionar":puede_gestionar_fondo(request.user,fondo),"preparar":puede_preparar_corte(request.user,fondo)})
+    corte_en_revision = fondo.cortes.filter(estado=CorteRecurso.Estados.EN_REVISION).first()
+    return render(request, "dashboard/balance/fondo_detalle.html", {
+        "fondo": fondo, "saldo": recursos.resumen_fondo(fondo), "page": page,
+        "gestionar": puede_gestionar_fondo(request.user, fondo),
+        "preparar": puede_preparar_corte(request.user, fondo),
+        "corte_en_revision": corte_en_revision,
+    })
 
 
 @login_required
@@ -171,7 +177,7 @@ def fondo_salida(request, pk):
         else:
             messages.success(request,"Salida documentada. Su comprobante e historial se conservaron.")
             return redirect("comprobante_recurso",mov.pk)
-    return render(request,"dashboard/balance/formulario.html",{"form":form,"titulo":"Registrar salida documentada", "descripcion":f"{fondo.nombre}. Se valida el disponible del medio elegido. El comprobante será interno e imprimible.","cancelar":reverse("fondo_recurso_detalle",args=[fondo.pk])})
+    return render(request,"dashboard/balance/formulario.html",{"form":form,"titulo":"Registrar salida documentada", "descripcion":f"{fondo.nombre}. Se valida el disponible del medio elegido. El comprobante será interno e imprimible.","cancelar":reverse("fondo_recurso_detalle",args=[fondo.pk]), "guardar_label": "Registrar salida"})
 
 
 @login_required
@@ -211,7 +217,15 @@ def cortes_recursos(request):
 @require_GET
 def corte_detalle(request, pk):
     corte=get_object_or_404(CorteRecurso.objects.filter(fondo__in=fondos_visibles(request.user)).select_related("fondo__comite","fondo__manzana","preparado_por","revisado_por"),pk=pk)
-    return render(request,"dashboard/balance/corte_detalle.html",{"corte":corte,"revision":puede_revisar_corte(request.user,corte) and corte.estado=="EN_REVISION", "form":RevisionCorteForm(),"eventos":corte.eventos.select_related("usuario").all()})
+    form = RevisionCorteForm()
+    if corte.diferencia:
+        form.fields["accion"].choices = [("DEVOLVER", "Solicitar aclaración")]
+    return render(request, "dashboard/balance/corte_detalle.html", {
+        "corte": corte,
+        "revision": puede_revisar_corte(request.user, corte) and corte.estado == CorteRecurso.Estados.EN_REVISION,
+        "form": form,
+        "eventos": corte.eventos.select_related("usuario").all(),
+    })
 
 
 @login_required

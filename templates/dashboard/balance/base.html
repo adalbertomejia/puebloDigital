@@ -1,6 +1,19 @@
-{% extends 'dashboard/base_dashboard.html' %}{% load static %}
-{% block extra_js %}<link rel="stylesheet" href="{% static 'css/balance-recursos.css' %}"><script src="{% static 'js/balance-recursos.js' %}" defer></script>{% block balance_js %}{% endblock %}{% endblock %}
+{% extends 'dashboard/base_dashboard.html' %}
+{% load static %}
+{% block extra_js %}
+<link rel="stylesheet" href="{% static 'css/balance-recursos.css' %}">
+<script src="{% static 'js/balance-recursos.js' %}" defer></script>
+{% block balance_js %}{% endblock %}
+{% endblock %}
 {% block content %}
-<nav class="balance-nav no-print" aria-label="Recaudación y recursos"><a class="pd-button pd-button--secondary" href="{% url 'balance_recaudacion' %}" {% if request.resolver_match.url_name == "balance_recaudacion" %}aria-current="page"{% endif %}>Resumen</a><a class="pd-button pd-button--secondary" href="{% url 'balance_conceptos' %}" {% if request.resolver_match.url_name == "balance_conceptos" %}aria-current="page"{% endif %}>Conceptos y adeudos</a><a class="pd-button pd-button--secondary" href="{% url 'balance_transparencia' %}" {% if request.resolver_match.url_name == "balance_transparencia" %}aria-current="page"{% endif %}>Transparencia</a><a class="pd-button pd-button--secondary" href="{% url 'fondos_recursos' %}" {% if request.resolver_match.url_name == "fondos_recursos" %}aria-current="page"{% endif %}>Recursos y salidas</a><a class="pd-button pd-button--secondary" href="{% url 'cortes_recursos' %}" {% if request.resolver_match.url_name == "cortes_recursos" %}aria-current="page"{% endif %}>Cortes</a></nav>
+{% with ruta=request.resolver_match.url_name %}
+<nav class="balance-nav balance-nav--modulo no-print" aria-label="Recaudación y recursos">
+  <a class="pd-button pd-button--secondary" href="{% url 'balance_recaudacion' %}" {% if ruta == "balance_recaudacion" %}aria-current="page"{% endif %}>Balance</a>
+  <a class="pd-button pd-button--secondary" href="{% url 'balance_conceptos' %}" {% if ruta == "balance_conceptos" %}aria-current="page"{% elif ruta == "balance_concepto_detalle" %}aria-current="location"{% endif %}>Conceptos y adeudos</a>
+  <a class="pd-button pd-button--secondary" href="{% url 'balance_transparencia' %}" {% if ruta == "balance_transparencia" %}aria-current="page"{% endif %}>Transparencia</a>
+  <a class="pd-button pd-button--secondary" href="{% url 'fondos_recursos' %}" {% if ruta == "fondos_recursos" %}aria-current="page"{% elif ruta == "fondo_recurso_crear" or ruta == "fondo_recurso_detalle" or ruta == "fondo_recurso_salida" or ruta == "comprobante_recurso" %}aria-current="location"{% endif %}>Recursos y salidas</a>
+  <a class="pd-button pd-button--secondary" href="{% url 'cortes_recursos' %}" {% if ruta == "cortes_recursos" %}aria-current="page"{% elif ruta == "preparar_corte_recurso" or ruta == "corte_recurso_detalle" %}aria-current="location"{% endif %}>Cortes</a>
+</nav>
+{% endwith %}
 <div class="balance-workspace">{% block balance_content %}{% endblock %}</div>
 {% endblock %}

@@ -1,9 +1,9 @@
 {% extends 'dashboard/balance/base.html' %}
 {% block title %}Recursos y salidas{% endblock %}
 {% block balance_content %}
-<header class="pd-page-heading">
+<header class="balance-heading balance-heading--acciones">
   <div><h1>Recursos y salidas documentadas</h1><p>Fondos autorizados, saldos registrados e historial de movimientos.</p></div>
-  {% if puede_crear %}<a class="pd-button pd-button--primary no-print" href="{% url 'fondo_recurso_crear' %}">Registrar recurso inicial</a>{% endif %}
+  {% if puede_crear %}<a class="pd-button pd-button--primary no-print" href="{% url 'fondo_recurso_crear' %}">Abrir fondo con saldo inicial</a>{% endif %}
 </header>
 <div class="balance-grid">
   {% for f in fondos %}
