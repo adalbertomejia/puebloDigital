@@ -497,7 +497,29 @@ a.concept-pagination__item:hover { border-color: #c7d2fe; background: #fff; colo
 .expediente-filtros, .expediente-historial { margin-block: 1rem; }
 .expediente-filtros label { display: grid; align-content: start; gap: .25rem; }
 .expediente-filtros .errorlist { color: #91252b; }
-.expediente-resultado { overflow-wrap: anywhere; border-radius: 1.25rem; }
+/* Resultados de ciudadanos en Inicio. */
+.inicio-resultados__encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem; }
+.inicio-resultados__encabezado > * { margin: 0; }
+.inicio-resultados__tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
+.inicio-resultados__vacio { grid-column: 1 / -1; }
+.inicio-resultados__vacio p { margin: 0 0 .55rem; }
+.inicio-resultados__vacio a { color: #144877; text-decoration: underline; }
+.expediente-resultado { display: flex; flex-direction: column; gap: .9rem; min-width: 0; padding: clamp(.9rem, 2vw, 1.25rem); overflow-wrap: anywhere; border-radius: 1.25rem; }
+.expediente-resultado__encabezado { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .4rem .75rem; }
+.expediente-resultado__encabezado h3 { line-height: 1.24; }
+.expediente-resultado__encabezado p { margin: .2rem 0 0; }
+.expediente-resultado__datos,
+.expediente-resultado__seguimiento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; margin: 0; }
+.expediente-resultado__datos div { padding: .5rem; }
+.expediente-resultado__datos dt, .expediente-resultado__seguimiento dt { font-size: .8rem; }
+.expediente-resultado__datos dd, .expediente-resultado__seguimiento dd { font-size: .9rem; }
+.expediente-resultado__seguimiento { border-top: 1px solid #d7e1eb; padding-top: .65rem; }
+.expediente-resultado__seguimiento dt { color: #475569; }
+.expediente-resultado__seguimiento dd { margin: .15rem 0 0; font-weight: 700; }
+.expediente-resultado__adeudos { color: #78470a; }
+.expediente-resultado__acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: auto; }
+.expediente-resultado__acciones .pd-button { min-height: 44px; }
+.expediente-resultado :focus-visible { outline: 3px solid #185c91; outline-offset: 3px; }
 .expediente-resultado .pd-button--primary { background: #116457; color: #fff; border-color: #116457; }
 .expediente-resultado .pd-button--primary:hover { background: #0b5046; }
 .expediente-indice a:focus-visible, .expediente-acciones :focus-visible, .expediente-tabla:focus-visible { outline: 3px solid #185c91; outline-offset: 3px; }
