@@ -208,6 +208,24 @@ class TerritorialInterfaceTests(TestCase):
         self.assertContains(externo, f'href="{listado}"')
         self.assertNotContains(externo, "otro.example")
 
+    def test_detalle_distingue_filtros_sin_coincidencias_de_evento_sin_registros(self):
+        url = reverse("control_asistencias_faena_detalle", args=[self.faena.pk])
+        filtrado = self.get_response(core_views.control_asistencias_faena_detalle, url + "?q=inexistente", faena_id=self.faena.pk)
+        self.assertContains(filtrado, "Ningún participante coincide con estos filtros.")
+        self.assertContains(filtrado, "Capturar asistencia")
+        csv = reverse("exportar_participantes_faena_csv", args=[self.faena.pk])
+        self.assertContains(filtrado, f'href="{csv}?q=inexistente"')
+
+        vacio = Faena.objects.create(comite=self.comite, fecha=date.today(), descripcion="Sin registros")
+        respuesta = self.get_response(
+            core_views.control_asistencias_faena_detalle,
+            reverse("control_asistencias_faena_detalle", args=[vacio.pk]),
+            faena_id=vacio.pk,
+        )
+        self.assertContains(respuesta, "Sin participantes registrados para consultar.")
+        self.assertNotContains(respuesta, "Exportar participantes CSV")
+        self.assertNotContains(respuesta, "asistencia-detalle__anillo")
+
     def test_csv_junta_incluye_contexto_legible(self):
         url = reverse("exportar_participantes_junta_csv", args=[self.junta.pk])
         response = self.get_response(core_views.exportar_participantes_junta_csv, url, junta_id=self.junta.pk)

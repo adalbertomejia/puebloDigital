@@ -527,3 +527,61 @@ a.concept-pagination__item:hover { border-color: #c7d2fe; background: #fff; colo
 @media (max-width: 42rem) {
   .padron-atajos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Detalle de faenas y juntas. */
+.asistencia-detalle { display: grid; gap: 1rem; min-width: 0; }
+.asistencia-detalle > .pd-breadcrumbs { margin: 0; }
+.asistencia-detalle .pd-panel { min-width: 0; border-radius: 1.25rem; }
+.asistencia-detalle__cabecera { display: grid; gap: 1rem; align-items: start; }
+.asistencia-detalle__cabecera h1 { margin: .15rem 0 .4rem; font-size: clamp(1.7rem, 4vw, 2.65rem); line-height: 1.12; font-weight: 750; overflow-wrap: anywhere; }
+.asistencia-detalle__cabecera p { margin: .15rem 0 .45rem; }
+.asistencia-detalle__tipo { color: #144877; font-weight: 750; }
+.asistencia-detalle__estado, .asistencia-detalle__acciones, .asistencia-detalle__botones { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.asistencia-detalle__acciones .pd-button, .asistencia-detalle__botones .pd-button { min-height: 44px; }
+.asistencia-detalle__acciones > .pd-button--primary { background: #116457; border-color: #116457; color: #fff; }
+.asistencia-detalle__acciones > .pd-button--primary:hover { background: #0b5046; border-color: #0b5046; }
+.asistencia-detalle__opciones { flex-basis: 100%; }
+.asistencia-detalle__opciones summary { min-height: 44px; width: fit-content; padding-block: .65rem; cursor: pointer; color: #334155; }
+.asistencia-detalle__herramientas { display: flex; flex-wrap: wrap; gap: .5rem; }
+.asistencia-detalle__herramientas .pd-consulta-tools { flex-basis: 100%; }
+.asistencia-detalle__resumen { display: grid; gap: 1rem; }
+.asistencia-detalle__captura { background: #eff5f3; color: #173c37; }
+.asistencia-detalle__captura-estado { margin: 0; font-weight: 700; }
+.asistencia-detalle__avance { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .85rem; }
+.asistencia-detalle__anillo {
+  display: grid;
+  place-items: center;
+  width: 6.5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 60%, transparent 62%), conic-gradient(#14766a var(--avance), #c4dcd6 0);
+  font-size: 1.45rem;
+  font-variant-numeric: tabular-nums;
+}
+.asistencia-detalle__cifras { display: grid; flex: 1 1 15rem; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: 0; }
+.asistencia-detalle__cifras > div { padding: .5rem; border-radius: .7rem; background: #ffffffb3; overflow-wrap: anywhere; }
+.asistencia-detalle__cifras dt, .asistencia-detalle__adeudos dt { font-size: .85rem; }
+.asistencia-detalle__cifras dd, .asistencia-detalle__adeudos dd { margin: .15rem 0 0; font-size: 1.4rem; font-weight: 750; }
+.asistencia-detalle__adeudos dl { display: grid; gap: .8rem; margin: 0; }
+.asistencia-detalle__adeudos dd { color: #132a41; }
+.asistencia-detalle__participantes { scroll-margin-top: 1rem; }
+.asistencia-detalle__filtros { display: grid; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+.asistencia-detalle__vacio { margin: 0; padding: .9rem; border-radius: .75rem; background: #eef3f8; color: #334155; }
+.asistencia-detalle :focus-visible { outline: 3px solid #185c91; outline-offset: 3px; }
+@media (min-width: 52rem) {
+  .asistencia-detalle__resumen { grid-template-columns: minmax(0, 2fr) minmax(13rem, 1fr); }
+  .asistencia-detalle__filtros { grid-template-columns: minmax(12rem, 1fr) minmax(11rem, .6fr) auto; }
+}
+@media (min-width: 76rem) {
+  .asistencia-detalle__cabecera { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+}
+@media print {
+  .asistencia-detalle__opciones { display: none; }
+}
+@media screen and (max-width: 42rem) {
+  .asistencia-detalle__tabla, .asistencia-detalle__tabla tbody { display: block; width: 100%; min-width: 0; }
+  .asistencia-detalle__tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .asistencia-detalle__tabla tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .5rem; padding: .65rem; border-bottom: 1px solid #cad8e5; }
+  .asistencia-detalle__tabla tbody td { padding: .2rem; border: 0; overflow-wrap: anywhere; }
+  .asistencia-detalle__tabla .asistencia-detalle__observaciones { grid-column: 1 / -1; color: #475569; }
+}
