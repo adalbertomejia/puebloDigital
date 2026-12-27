@@ -18,14 +18,14 @@
       <h2 class="font-semibold text-lg">Filtros de consulta</h2>
       <p class="text-sm text-slate-500 mb-3">Busca por ciudadano, contrato o número de toma y enfoca la revisión por estado o asociación.</p>
       <form method="get" class="grid md:grid-cols-4 gap-3">
-        <input type="text" name="q" value="{{ filtros.q }}" placeholder="Nombre, contrato o toma" class="md:col-span-2 rounded-lg border px-3 py-2">
-        <select name="estado" class="rounded-lg border px-3 py-2">
+        <input type="text" name="q" aria-label="Nombre, contrato o toma" value="{{ filtros.q }}" placeholder="Nombre, contrato o toma" class="md:col-span-2 rounded-lg border px-3 py-2">
+        <select name="estado" aria-label="Estado de la toma" class="rounded-lg border px-3 py-2">
           <option value="todas" {% if filtros.estado == 'todas' %}selected{% endif %}>Todas</option>
           <option value="activas" {% if filtros.estado == 'activas' %}selected{% endif %}>Activas</option>
           <option value="canceladas" {% if filtros.estado == 'canceladas' %}selected{% endif %}>Canceladas</option>
           <option value="suspendidas" {% if filtros.estado == 'suspendidas' %}selected{% endif %}>Suspendidas</option>
         </select>
-        <select name="asociacion" class="rounded-lg border px-3 py-2">
+        <select name="asociacion" aria-label="Asociación con contrato" class="rounded-lg border px-3 py-2">
           <option value="todas" {% if filtros.asociacion == 'todas' %}selected{% endif %}>Todos los contratos</option>
           <option value="con_contrato" {% if filtros.asociacion == 'con_contrato' %}selected{% endif %}>Con contrato</option>
           <option value="sin_contrato" {% if filtros.asociacion == 'sin_contrato' %}selected{% endif %}>Sin contrato</option>
@@ -40,7 +40,7 @@
     <article class="bg-white rounded-2xl border overflow-hidden">
       <div class="p-4 border-b">
         <h2 class="font-semibold text-lg">Listado operativo de tomas</h2>
-        <p class="text-sm text-slate-500">Información básica para consulta de secretaría y comité de agua.</p>
+        <p class="text-sm text-slate-500">{{ tomas.paginator.count }} toma{{ tomas.paginator.count|pluralize }} en la consulta.</p>
       </div>
       <div class="overflow-x-auto">
         <table class="min-w-full text-sm">
@@ -51,10 +51,10 @@
             {% for toma in tomas %}
               <tr class="align-top">
                 <td class="px-4 py-3 font-semibold">{{ toma.numero_toma }}</td><td class="px-4 py-3">{{ toma.ciudadano.numero_contrato|default:"Sin contrato" }}</td>
-                <td class="px-4 py-3">{% if toma.ciudadano %}{% if toma.puede_ver_expediente %}<a class="text-teal-700 underline" href="{% url 'perfil_ciudadano' toma.ciudadano_id %}">{{ toma.ciudadano.nombre_completo }}</a>{% else %}{{ toma.ciudadano.nombre_completo }}{% endif %}{% else %}<span class="text-amber-700 font-medium">Sin ciudadano asociado</span>{% endif %}</td>
+                <td class="px-4 py-3">{% if toma.ciudadano %}{% if toma.puede_ver_expediente %}<a class="text-teal-700 underline" href="{% url 'perfil_ciudadano' toma.ciudadano_id %}?return_to={{ request.get_full_path|urlencode }}">{{ toma.ciudadano.nombre_completo }}</a>{% else %}{{ toma.ciudadano.nombre_completo }}{% endif %}{% else %}<span class="text-amber-700 font-medium">Sin ciudadano asociado</span>{% endif %}</td>
                 <td class="px-4 py-3"><span class="inline-flex rounded-full px-2 py-1 text-xs font-medium {% if toma.estado == 'ACTIVA' %}bg-emerald-100 text-emerald-700{% elif toma.estado == 'SUSPENDIDA' %}bg-rose-100 text-rose-700{% else %}bg-amber-100 text-amber-700{% endif %}">{{ toma.get_estado_display }}</span></td>
                 <td class="px-4 py-3">${{ toma.costo_anual }}</td>
-                <td class="px-4 py-3"><div class="flex flex-wrap gap-2">{% if toma.puede_ver_expediente %}<a class="pd-button pd-button--primary pd-button--sm" href="{% url 'perfil_ciudadano' toma.ciudadano.pk %}">Expediente</a>{% endif %}{% if request.user.is_superuser %}<a class="pd-button pd-button--warning pd-button--sm" href="/admin/agua/toma/{{ toma.pk }}/change/">Editar</a>{% endif %}</div></td>
+                <td class="px-4 py-3"><div class="flex flex-wrap gap-2">{% if toma.puede_ver_expediente %}<a class="pd-button pd-button--primary pd-button--sm" href="{% url 'perfil_ciudadano' toma.ciudadano.pk %}?return_to={{ request.get_full_path|urlencode }}">Expediente</a>{% endif %}{% if request.user.is_superuser %}<a class="pd-button pd-button--warning pd-button--sm" href="/admin/agua/toma/{{ toma.pk }}/change/">Editar</a>{% endif %}</div></td>
               </tr>
             {% empty %}
               <tr><td colspan="6" class="px-4 py-6 text-slate-500">No se encontraron tomas con estos filtros.</td></tr>
@@ -66,8 +66,8 @@
         <div class="p-4 border-t flex items-center justify-between text-sm">
           <span>Página {{ tomas.number }} de {{ tomas.paginator.num_pages }}</span>
           <div class="flex gap-2">
-            {% if tomas.has_previous %}<a class="pd-button pd-button--secondary pd-button--sm" href="?q={{ filtros.q }}&estado={{ filtros.estado }}&asociacion={{ filtros.asociacion }}&page={{ tomas.previous_page_number }}">Anterior</a>{% endif %}
-            {% if tomas.has_next %}<a class="pd-button pd-button--secondary pd-button--sm" href="?q={{ filtros.q }}&estado={{ filtros.estado }}&asociacion={{ filtros.asociacion }}&page={{ tomas.next_page_number }}">Siguiente</a>{% endif %}
+            {% if tomas.has_previous %}<a class="pd-button pd-button--secondary pd-button--sm" href="?q={{ filtros.q|urlencode }}&amp;estado={{ filtros.estado|urlencode }}&amp;asociacion={{ filtros.asociacion|urlencode }}&amp;page={{ tomas.previous_page_number }}">Anterior</a>{% endif %}
+            {% if tomas.has_next %}<a class="pd-button pd-button--secondary pd-button--sm" href="?q={{ filtros.q|urlencode }}&amp;estado={{ filtros.estado|urlencode }}&amp;asociacion={{ filtros.asociacion|urlencode }}&amp;page={{ tomas.next_page_number }}">Siguiente</a>{% endif %}
           </div>
         </div>
       {% endif %}

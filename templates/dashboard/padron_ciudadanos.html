@@ -8,16 +8,9 @@
   <div class="pd-actions">{% if puede_crear_ciudadano %}<a class="pd-button pd-button--success" href="{{ crear_ciudadano_url }}">Agregar ciudadano</a>{% endif %}<a class="pd-button pd-button--secondary" href="{{ exportar_ciudadanos_url }}{% if exportar_ciudadanos_querystring %}?{{ exportar_ciudadanos_querystring }}{% endif %}">Exportar CSV</a></div>
 </header>
 
-<section class="pd-metrics pd-padron-metrics" aria-label="Resumen de tu alcance en el padrón">
-  <article class="pd-metric"><p class="pd-metric__label">Total</p><p class="pd-metric__value">{{ metricas.total }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Activos</p><p class="pd-metric__value">{{ metricas.activos }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Inactivos</p><p class="pd-metric__value">{{ metricas.inactivos }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Sin toma</p><p class="pd-metric__value">{{ metricas.sin_toma }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Con adeudos</p><p class="pd-metric__value">{{ metricas.con_adeudo }}</p></article>
-  <a href="?manzana=sin_asignar" class="pd-metric"><p class="pd-metric__label">Sin manzana</p><p class="pd-metric__value">{{ metricas.sin_manzana }}</p><span class="pd-muted">{{ metricas.activos_sin_manzana }} activos</span></a>
-</section>
 
-<nav class="pd-actions mb-4" aria-label="Tareas del padrón"><a class="pd-button pd-button--secondary" data-results-page href="?manzana=sin_asignar">Sin manzana</a><a class="pd-button pd-button--secondary" data-results-page href="?contrato=sin_contrato">Sin contrato</a><a class="pd-button pd-button--secondary" data-results-page href="?toma=sin_toma">Sin toma</a><a class="pd-button pd-button--secondary" data-results-page href="?datos=incompletos">Datos por completar</a></nav>
+
+
 <section class="pd-panel pd-filter-panel pd-padron-filtros" aria-labelledby="filtros-title">
   <h2 id="filtros-title" class="pd-section-title">Filtrar y ordenar resultados</h2>
   <form method="get" action="{% url 'padron_ciudadanos' %}" class="pd-form-grid" data-dynamic-citizen-search>
@@ -39,9 +32,20 @@
   </form>
 </section>
 
+<nav class="pd-actions padron-atajos" aria-label="Tareas del padrón"><a class="pd-button pd-button--secondary" data-results-page href="?manzana=sin_asignar">Sin manzana</a><a class="pd-button pd-button--secondary" data-results-page href="?contrato=sin_contrato">Sin contrato</a><a class="pd-button pd-button--secondary" data-results-page href="?toma=sin_toma">Sin toma</a><a class="pd-button pd-button--secondary" data-results-page href="?datos=incompletos">Datos por completar</a></nav>
 <div id="citizen-search-results" aria-live="polite" aria-busy="false">
   {% include 'dashboard/partials/padron_ciudadanos_resultados.html' %}
 </div>
+<details class="pd-panel padron-indicadores"><summary>Ver indicadores del padrón</summary>
+<section class="pd-metrics pd-padron-metrics" aria-label="Resumen de tu alcance en el padrón">
+  <article class="pd-metric"><p class="pd-metric__label">Total</p><p class="pd-metric__value">{{ metricas.total }}</p></article>
+  <article class="pd-metric"><p class="pd-metric__label">Activos</p><p class="pd-metric__value">{{ metricas.activos }}</p></article>
+  <article class="pd-metric"><p class="pd-metric__label">Inactivos</p><p class="pd-metric__value">{{ metricas.inactivos }}</p></article>
+  <article class="pd-metric"><p class="pd-metric__label">Sin toma</p><p class="pd-metric__value">{{ metricas.sin_toma }}</p></article>
+  <article class="pd-metric"><p class="pd-metric__label">Con adeudos</p><p class="pd-metric__value">{{ metricas.con_adeudo }}</p></article>
+  <a href="?manzana=sin_asignar" class="pd-metric"><p class="pd-metric__label">Sin manzana</p><p class="pd-metric__value">{{ metricas.sin_manzana }}</p><span class="pd-muted">{{ metricas.activos_sin_manzana }} activos</span></a>
+</section>
+</details>
 <noscript><p class="pd-muted">La búsqueda funciona mediante el botón Aplicar filtros y orden sin necesidad de JavaScript.</p></noscript>
 <script src="{% static 'js/buscar-ciudadanos.js' %}" defer></script>
 {% endblock %}

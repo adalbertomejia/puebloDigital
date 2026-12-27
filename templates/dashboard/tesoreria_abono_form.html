@@ -1,1 +1,39 @@
-{% extends 'dashboard/base_dashboard.html' %}{% block title %}Acreditar abono{% endblock %}{% block content %}<section class="max-w-3xl bg-white rounded-2xl border p-6"><h3 class="text-2xl font-bold mb-2">Acreditar</h3><div class="bg-slate-50 rounded-xl p-4 mb-4 text-sm"><p>Ciudadano: <strong>{{ obligacion.ciudadano.nombre_completo }}</strong></p><p>Concepto: <strong>{{ obligacion.concepto.concepto }}</strong></p><p>Monto asignado: ${{ obligacion.monto_asignado|floatformat:2 }}</p><p>Total abonado: ${{ obligacion.total_abonado|floatformat:2 }}</p><p>Saldo actual: ${{ obligacion.saldo_pendiente|floatformat:2 }}</p></div><form method="post" class="space-y-4">{% csrf_token %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}{{ form.as_p }}<div class="flex gap-2"><button class="pd-button pd-button--success">Guardar abono</button><a class="pd-button pd-button--secondary" href="{% if next %}{{ next }}{% else %}{% url 'tesoreria_concepto_detalle' obligacion.concepto_id %}{% endif %}">Cancelar</a></div></form><h4 class="font-semibold mt-6">Historial de abonos</h4><ul class="text-sm">{% for a in abonos %}<li>{{ a.fecha }} · ${{ a.monto|floatformat:2 }} · {{ a.notas }}{% include "dashboard/components/autoria_financiera.html" with registro=a %}</li>{% empty %}<li>Sin abonos previos.</li>{% endfor %}</ul></section>{% endblock %}
+{% extends 'dashboard/base_dashboard.html' %}
+{% block title %}Registrar abono{% endblock %}
+{% block content %}
+<a class="pd-button pd-button--secondary expediente-regreso" href="{{ next }}">← Volver a la consulta</a>
+<section class="pd-panel expediente-identidad" aria-labelledby="abono-titulo">
+  <div>
+    <h1 id="abono-titulo">Registrar abono</h1>
+    <p><strong>{{ obligacion.ciudadano.nombre_completo }}</strong></p>
+    <p class="pd-muted">{{ obligacion.concepto.concepto }} · {{ obligacion.concepto.comite }}</p>
+  </div>
+  <dl class="expediente-fichas">
+    <div><dt>Monto asignado</dt><dd>{% if obligacion.monto_asignado is None %}Desconocido{% else %}${{ obligacion.monto_asignado|floatformat:2 }}{% endif %}</dd></div>
+    <div><dt>Total abonado</dt><dd>{% if hay_importes_desconocidos %}Desconocido{% else %}${{ obligacion.total_abonado|floatformat:2 }}{% endif %}</dd></div>
+    <div><dt>Saldo actual</dt><dd>{% if hay_importes_desconocidos or obligacion.monto_asignado is None %}Por revisar{% else %}${{ obligacion.saldo_pendiente|floatformat:2 }}{% endif %}</dd></div>
+  </dl>
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {{ form.as_p }}
+    <div class="pd-actions">
+      <button type="submit" class="pd-button pd-button--primary">Guardar abono</button>
+      <a class="pd-button pd-button--secondary" href="{{ next }}">Cancelar</a>
+    </div>
+  </form>
+</section>
+<section class="pd-panel expediente-historial" aria-labelledby="abonos-previos">
+  <h2 id="abonos-previos" class="pd-section-title">Historial de abonos</h2>
+  <ul class="expediente-registros">
+    {% for abono in abonos %}
+      <li>
+        <strong>{% if abono.monto is None %}Importe desconocido{% else %}${{ abono.monto|floatformat:2 }}{% endif %} · {{ abono.fecha }}</strong>
+        {% if abono.notas %}<p>{{ abono.notas }}</p>{% endif %}
+        {% include 'dashboard/components/autoria_financiera.html' with registro=abono %}
+        {% if abono.folio_recibo %}<a class="expediente-documento" href="{% url 'recibo_abono' abono.folio_recibo %}">Ver recibo {{ abono.folio_recibo }}</a>{% endif %}
+      </li>
+    {% empty %}<li>Sin abonos previos.</li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}

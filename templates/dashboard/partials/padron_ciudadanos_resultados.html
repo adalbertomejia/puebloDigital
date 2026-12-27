@@ -1,4 +1,8 @@
 <p role="status"><strong>{{ ciudadanos.paginator.count }}</strong> resultado{{ ciudadanos.paginator.count|pluralize }} encontrado{{ ciudadanos.paginator.count|pluralize }}.</p>
 {% load django_tables2 %}
-{% render_table tabla_ciudadanos %}
+{% if ciudadanos %}
+  {% render_table tabla_ciudadanos %}
+{% else %}
+  <div class="pd-panel"><p>No se encontraron ciudadanos con los criterios de la consulta.</p><a href="{% url 'padron_ciudadanos' %}">Limpiar consulta</a></div>
+{% endif %}
 {% if ciudadanos.paginator.num_pages > 1 %}<nav class="pd-pagination" aria-label="Paginación de ciudadanos"><span>Página {{ ciudadanos.number }} de {{ ciudadanos.paginator.num_pages }}</span><div class="pd-pagination__links">{% if ciudadanos.has_previous %}<a class="pd-button pd-button--secondary" data-results-page rel="prev" href="?{% if pagination_querystring %}{{ pagination_querystring }}&amp;{% endif %}page={{ ciudadanos.previous_page_number }}">Anterior</a>{% endif %}{% if ciudadanos.has_next %}<a class="pd-button pd-button--secondary" data-results-page rel="next" href="?{% if pagination_querystring %}{{ pagination_querystring }}&amp;{% endif %}page={{ ciudadanos.next_page_number }}">Siguiente</a>{% endif %}</div></nav>{% endif %}

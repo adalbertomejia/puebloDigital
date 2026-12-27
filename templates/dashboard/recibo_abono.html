@@ -9,6 +9,7 @@
 <body>
   <nav class="controles" aria-label="Opciones del recibo">
     <button type="button" id="imprimir-recibo">Imprimir recibo</button>
+    {% if expediente_origen %}<a href="{{ expediente_origen }}">Volver al historial de abonos</a>{% endif %}
     <a href="{% url 'buscar_recibo' %}">Buscar otro recibo</a>
     <a href="{% url 'tesoreria_concepto_detalle' obligacion.concepto_id %}">Volver al concepto</a>
     <p>Selecciona papel de 80 mm, escala 100 % y desactiva encabezados y pies del navegador.</p>

@@ -56,6 +56,30 @@ class InterfazOperativaTests(TestCase):
         self.assertNotContains(asistencias, faena)
         self.assertNotContains(asistencias, junta)
 
+    def test_expediente_recupera_la_consulta_de_inicio_agua_o_tesoreria(self):
+        self.client.force_login(self.admin)
+        expediente = reverse("perfil_ciudadano", args=[self.ciudadano.pk])
+        for ruta, args in (
+            ("dashboard_operativo", []),
+            ("control_agua", []),
+            ("tesoreria_concepto_detalle", [self.obligacion.concepto_id]),
+        ):
+            with self.subTest(ruta=ruta):
+                retorno = reverse(ruta, args=args) + "?q=Ana&page=2"
+                respuesta = self.client.get(expediente, {"return_to": retorno})
+                self.assertEqual(respuesta.context["return_to"], retorno)
+                self.assertContains(respuesta, f'href="{retorno.replace("&", "&amp;")}"')
+
+    def test_abono_conserva_consulta_y_solo_acepta_destinos_del_flujo(self):
+        registrar = reverse("acreditar_obligacion", args=[self.obligacion.pk])
+        selector = reverse("seleccionar_obligacion") + "?buscar=Ana"
+        self.assertEqual(self.client.get(registrar, {"next": selector}).context["next"], selector)
+        respuesta = self.client.get(registrar, {"next": "//externo.example"})
+        self.assertEqual(
+            respuesta.context["next"],
+            reverse("tesoreria_concepto_detalle", args=[self.obligacion.concepto_id]),
+        )
+
     def test_selector_busca_por_toma_y_no_filtra_datos_ajenos(self):
         url=reverse("ciudadano_financiero_autocomplete")
         datos=self.client.get(url,{"q":"T-UI-099"}).json()

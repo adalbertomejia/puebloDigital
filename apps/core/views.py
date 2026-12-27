@@ -4,7 +4,7 @@ import calendar
 from datetime import date
 from decimal import Decimal
 from itertools import chain
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.text import slugify
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.urls import reverse
+from django.urls import resolve, reverse
 from django.views.decorators.http import require_POST, require_http_methods
 
 from apps.agua.models import Toma
@@ -1484,11 +1484,8 @@ def perfil_ciudadano(request, pk):
     ciudadano = get_object_or_404(Ciudadano.objects.visibles_para(request.user).select_related("toma", "manzana", "manzana__responsable"), pk=pk)
     ver_finanzas = puede_ver_finanzas(request.user)
     return_to = retorno_ciudadano(request)
-    origen = "Ciudadanos"
-    for nombre, etiqueta in (("resumen_aportaciones", "Resumen de aportaciones"), ("tesoreria_operativa", "Tesorería"), ("control_asistencias", "Control de Asistencias")):
-        if return_to.startswith(reverse(nombre)):
-            origen = etiqueta
-            break
+    from .ciudadanos import ORIGENES_EXPEDIENTE
+    origen = ORIGENES_EXPEDIENTE[resolve(urlsplit(return_to).path).url_name]
     filtros = HistorialCiudadanoForm(request.GET)
     valido = filtros.is_valid()
     desde = filtros.cleaned_data.get("desde")
@@ -1524,7 +1521,7 @@ def perfil_ciudadano(request, pk):
                     if valido and (not tipo or tipo == etiqueta) and (not estado or estado == "REGISTRADO") and (not desde or mov.fecha >= desde) and (not hasta or mov.fecha <= hasta):
                         movimientos.append({"tipo": etiqueta, "concepto": mov.concepto, "fecha": mov.fecha, "registro": mov.created_at, "monto": mov.monto})
     movimientos.sort(key=lambda x: (x["fecha"], x["registro"]), reverse=True)
-    cambios = ciudadano.cambios_estado.all()
+    cambios = ciudadano.cambios_estado.select_related("usuario")
     hay_cambios = cambios.exists()
     cambios = filtrar(cambios, "fecha", "Estado", "activo") if not estado else cambios
     if estado in {"ACTIVO", "INACTIVO"}:
@@ -2296,22 +2293,32 @@ def acreditar_obligacion(request, pk):
     obligacion = get_object_or_404(limitar_finanzas(ObligacionCiudadano.objects.all(), request.user, "concepto__comite_id", escritura=True).select_related("ciudadano", "concepto"), pk=pk)
     if not puede_operar_finanzas(request.user):
         raise Http404
+    concepto_url = reverse("tesoreria_concepto_detalle", args=[obligacion.concepto_id])
+    selector_url = reverse("seleccionar_obligacion")
+    siguiente = request.POST.get("next", request.GET.get("next", ""))
+    if not (
+        url_has_allowed_host_and_scheme(siguiente, allowed_hosts=set())
+        and urlsplit(siguiente).path in (concepto_url, selector_url)
+    ):
+        siguiente = concepto_url
     if request.method == "POST":
         form = AbonoForm(request.POST, obligacion=obligacion, usuario=request.user)
         if form.is_valid():
             try:
                 abono = obligacion.acreditar(form.cleaned_data["monto"], form.cleaned_data["fecha"], form.cleaned_data["notas"], usuario=request.user, referencia=form.cleaned_data["referencia"], fondo=form.cleaned_data.get("fondo_recurso"), medio=form.cleaned_data.get("medio_recurso"), clave_operacion=form.cleaned_data.get("clave_recurso"))
                 messages.success(request, format_html('Se registró correctamente el abono. <a href="{}" target="_blank" rel="noopener">Imprimir recibo {}</a>', reverse("recibo_abono", args=[abono.folio_recibo]), abono.folio_recibo))
-                siguiente = request.POST.get("next", "")
-                if siguiente.startswith(f"/tesoreria/conceptos/{obligacion.concepto_id}/"):
-                    return redirect(siguiente)
-                return redirect("tesoreria_concepto_detalle", obligacion.concepto_id)
+                return redirect(siguiente)
             except Exception as exc:
                 form.add_error(None, exc)
     else:
         form = AbonoForm(obligacion=obligacion, usuario=request.user)
-    siguiente = request.GET.get("next", "")
-    return render(request, "dashboard/tesoreria_abono_form.html", {"form": form, "obligacion": obligacion, "abonos": obligacion.abonos.select_related("creado_por"), "next": siguiente})
+    abonos = list(obligacion.abonos.select_related("creado_por").order_by("-fecha", "-created_at", "-pk"))
+    return render(request, "dashboard/tesoreria_abono_form.html", {
+        "form": form, "obligacion": obligacion,
+        "abonos": abonos,
+        "hay_importes_desconocidos": any(abono.monto is None for abono in abonos),
+        "next": siguiente,
+    })
 
 
 @login_required
@@ -2372,7 +2379,10 @@ def seleccionar_obligacion(request):
     from apps.tesoreria.selectores import obligaciones_pendientes
     form = SeleccionarObligacionForm(request.POST if request.method == "POST" else None, usuario=request.user)
     if request.method == "POST" and form.is_valid():
-        return redirect("acreditar_obligacion", form.cleaned_data["obligacion"].pk)
+        destino = reverse("acreditar_obligacion", args=[form.cleaned_data["obligacion"].pk])
+        if request.POST.get("desde_selector"):
+            destino += "?" + urlencode({"next": reverse("seleccionar_obligacion")})
+        return redirect(destino)
     buscar = request.GET.get("buscar", "").strip()
     opciones = obligaciones_pendientes(request.user).filter(filtro_busqueda_ciudadano(buscar, prefijo="ciudadano__", extra_fields=("ciudadano__toma__numero_toma",)))[:20] if len(buscar) >= 2 else []
     return render(request, "dashboard/seleccionar_obligacion.html", {"form": form, "buscar": buscar, "opciones": opciones})
@@ -2389,4 +2399,14 @@ def recibo_abono(request, folio=None):
         return render(request, "dashboard/buscar_recibo.html", {"folio": folio, "error": "No se encontró el recibo."}, status=404)
     abonos = limitar_finanzas(Abono.objects.all(), request.user, "obligacion__concepto__comite_id")
     abono = get_object_or_404(abonos.select_related("obligacion__ciudadano__manzana", "obligacion__concepto__comite", "creado_por"), pk=int(coincidencia[1]))
-    return render(request, "dashboard/recibo_abono.html", {"abono": abono, "obligacion": abono.obligacion})
+    origen = request.GET.get("return_to", "")
+    expediente_url = reverse("perfil_ciudadano", args=[abono.obligacion.ciudadano_id])
+    if not (
+        url_has_allowed_host_and_scheme(origen, allowed_hosts=set())
+        and urlsplit(origen).path == expediente_url
+        and Ciudadano.objects.visibles_para(request.user).filter(pk=abono.obligacion.ciudadano_id).exists()
+    ):
+        origen = ""
+    return render(request, "dashboard/recibo_abono.html", {
+        "abono": abono, "obligacion": abono.obligacion, "expediente_origen": origen,
+    })

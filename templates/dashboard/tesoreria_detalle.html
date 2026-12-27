@@ -42,7 +42,7 @@
           <td class="pd-obligaciones-table__importe">${{ o.saldo_pendiente_calc|floatformat:2 }}</td>
           <td><span class="pd-tag {% if o.estado == 'PAGADO' %}pd-tag--success{% elif o.estado == 'PENDIENTE' %}pd-tag--warning{% else %}pd-tag--neutral{% endif %}">{{ o.get_estado_display }}</span></td>
           <td>{{ o.ultimo_abono|date:'d/m/Y'|default:'Sin abonos' }}</td>
-          <td>{% if can_abonar and o.estado == 'PENDIENTE' %}<a class="pd-button pd-button--success pd-button--sm" href="{% url 'acreditar_obligacion' o.pk %}{% if current_querystring %}?next={% url 'tesoreria_concepto_detalle' concepto.pk %}%3F{{ current_querystring|urlencode }}{% endif %}">Acreditar</a>{% endif %}</td>
+          <td>{% if can_abonar and o.estado == 'PENDIENTE' %}<a class="pd-button pd-button--success pd-button--sm" href="{% url 'acreditar_obligacion' o.pk %}?next={{ request.get_full_path|urlencode }}">Acreditar</a>{% endif %}</td>
         </tr>
       {% empty %}<tr><td colspan="6">No se encontraron obligaciones con los filtros seleccionados.</td></tr>{% endfor %}
     </tbody>

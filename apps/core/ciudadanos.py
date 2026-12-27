@@ -50,29 +50,34 @@ def puede_eliminar_ciudadano(usuario):
     )
 
 
+ORIGENES_EXPEDIENTE = {
+    "dashboard_operativo": "Inicio",
+    "padron_ciudadanos": "Ciudadanos",
+    "control_asistencias": "Control de Asistencias",
+    "control_asistencias_faena_detalle": "Detalle de faena",
+    "control_asistencias_junta_detalle": "Detalle de junta",
+    "control_agua": "Agua",
+    "tesoreria_operativa": "Tesorería",
+    "tesoreria_concepto_detalle": "Detalle del concepto",
+    "resumen_aportaciones": "Resumen de aportaciones",
+}
+
+
 def retorno_ciudadano(request):
     from urllib.parse import urlsplit
-    from django.urls import reverse
+    from django.urls import Resolver404, resolve, reverse
+    from django.utils.http import url_has_allowed_host_and_scheme
 
     value = request.POST.get("return_to", request.GET.get("return_to", ""))
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return reverse("padron_ciudadanos")
-    allowed = [
-        reverse(name)
-        for name in (
-            "padron_ciudadanos",
-            "control_asistencias",
-            "tesoreria_operativa",
-            "resumen_aportaciones",
-        )
-    ]
-    return (
-        value
-        if not parsed.scheme and not parsed.netloc and parsed.path in allowed
-        else reverse("padron_ciudadanos")
-    )
+    if value.startswith("/") and url_has_allowed_host_and_scheme(value, allowed_hosts=set()):
+        try:
+            origen = resolve(urlsplit(value).path).url_name
+        except (ValueError, Resolver404):
+            pass
+        else:
+            if origen in ORIGENES_EXPEDIENTE:
+                return value
+    return reverse("padron_ciudadanos")
 
 
 def url_expediente(pk, return_to):
