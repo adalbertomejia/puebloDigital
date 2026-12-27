@@ -65,6 +65,7 @@ class MovimientoRecurso(TimeStampedModel):
     class Tipos(models.TextChoices):
         COBRO = "COBRO", "Abono recibido"
         SALIDA = "SALIDA", "Salida documentada"
+        REVERSION = "REVERSION", "Reversión de cobro"
 
     class Medios(models.TextChoices):
         EFECTIVO = "EFECTIVO", "Efectivo"
@@ -81,6 +82,7 @@ class MovimientoRecurso(TimeStampedModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     fondo = models.ForeignKey(FondoRecurso, on_delete=models.PROTECT, related_name="movimientos")
     abono = models.OneToOneField("tesoreria.Abono", on_delete=models.PROTECT, null=True, blank=True, related_name="movimiento_recurso")
+    revierte = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="contramovimiento")
     tipo = models.CharField(max_length=10, choices=Tipos.choices)
     medio = models.CharField(max_length=20, choices=Medios.choices)
     monto = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
@@ -96,13 +98,26 @@ class MovimientoRecurso(TimeStampedModel):
         ordering = ["-created_at", "-pk"]
         constraints = [
             models.CheckConstraint(condition=models.Q(monto__gt=0), name="recurso_monto_positivo"),
-            models.CheckConstraint(condition=(models.Q(tipo="COBRO", abono__isnull=False, categoria_salida="") | models.Q(tipo="SALIDA", abono__isnull=True) & ~models.Q(categoria_salida="")), name="recurso_fuente_tipo_valida"),
+            models.CheckConstraint(
+                condition=models.Q(tipo="COBRO", abono__isnull=False, revierte__isnull=True, categoria_salida="")
+                | (models.Q(tipo="SALIDA", abono__isnull=True, revierte__isnull=True) & ~models.Q(categoria_salida=""))
+                | models.Q(tipo="REVERSION", abono__isnull=True, revierte__isnull=False, categoria_salida=""),
+                name="recurso_fuente_tipo_valida",
+            ),
         ]
         indexes = [models.Index(fields=["fondo", "created_at"], name="recurso_fondo_fecha_idx")]
 
     @property
     def folio(self):
         return f"PD-{'S' if self.tipo == 'SALIDA' else 'R'}-{str(self.pk).upper()}"
+
+    def clean(self):
+        if self.tipo == self.Tipos.REVERSION and self.revierte_id:
+            original = self.revierte
+            if original.tipo != self.Tipos.COBRO or (
+                original.fondo_id, original.medio, original.monto
+            ) != (self.fondo_id, self.medio, self.monto):
+                raise ValidationError("La reversión debe compensar el cobro original en el mismo fondo y medio.")
 
     def save(self, *args, **kwargs):
         if not self._state.adding:

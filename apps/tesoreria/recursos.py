@@ -35,17 +35,16 @@ def resumen_fondo(fondo, *, hasta=None):
     saldos = {"EFECTIVO": fondo.inicial_efectivo, "TRANSFERENCIA": fondo.inicial_transferencia}
     entradas = {m: CERO for m in saldos}
     salidas = {m: CERO for m in saldos}
+    reversiones = {m: CERO for m in saldos}
     qs = fondo.movimientos.all()
     if hasta:
         qs = qs.filter(created_at__lt=hasta)
     for mov in qs.iterator():
-        if mov.tipo == "COBRO":
-            entradas[mov.medio] += mov.monto
-        else:
-            salidas[mov.medio] += mov.monto
+        acumulados = {"COBRO": entradas, "SALIDA": salidas, "REVERSION": reversiones}
+        acumulados[mov.tipo][mov.medio] += mov.monto
     for medio in saldos:
-        saldos[medio] += entradas[medio]-salidas[medio]
-    return {"efectivo": saldos["EFECTIVO"], "transferencia": saldos["TRANSFERENCIA"], "total": sum(saldos.values(), CERO), "entradas": entradas, "salidas": salidas}
+        saldos[medio] += entradas[medio]-salidas[medio]-reversiones[medio]
+    return {"efectivo": saldos["EFECTIVO"], "transferencia": saldos["TRANSFERENCIA"], "total": sum(saldos.values(), CERO), "entradas": entradas, "salidas": salidas, "reversiones": reversiones}
 
 
 @transaction.atomic
@@ -126,17 +125,27 @@ def manifiesto_corte(fondo):
     anterior = fondo.cortes.filter(estado="CONFIRMADO").order_by("-hasta").first()
     desde = anterior.hasta if anterior else fondo.created_at
     devuelto = fondo.cortes.filter(estado="DEVUELTO", hasta__gte=desde).first()
-    movimientos = list(fondo.movimientos.filter(created_at__gte=desde).order_by("created_at", "pk"))
+    movimientos = list(fondo.movimientos.filter(created_at__gte=desde).select_related("revierte__abono").order_by("created_at", "pk"))
     inicial = Decimal(anterior.manifiesto["contado"]) if anterior else fondo.inicial_efectivo
     inicial_transfer = Decimal(anterior.manifiesto["cierre_transferencia"]) if anterior else fondo.inicial_transferencia
     entradas = {m: CERO for m in MovimientoRecurso.Medios.values}
     salidas = {m: CERO for m in MovimientoRecurso.Medios.values}
+    reversiones = {m: CERO for m in MovimientoRecurso.Medios.values}
+    acumulados = {"COBRO": entradas, "SALIDA": salidas, "REVERSION": reversiones}
     detalle = []
     for m in movimientos:
-        (entradas if m.tipo == "COBRO" else salidas)[m.medio] += m.monto
+        acumulados[m.tipo][m.medio] += m.monto
         detalle.append({"id":str(m.pk), "tipo":m.tipo, "medio":m.medio, "monto":str(m.monto), "fecha":m.fecha.isoformat(), "captura":m.created_at.isoformat(), "categoria":m.categoria_salida})
+        if m.revierte_id:
+            detalle[-1]["recibo_original"] = m.revierte.abono.folio_recibo
+            corte_original = fondo.cortes.filter(estado="CONFIRMADO", desde__lte=m.revierte.created_at, hasta__gt=m.revierte.created_at).first()
+            if corte_original:
+                detalle[-1]["corte_original"] = corte_original.folio
     data = {"metodologia":"custodia-v1", "fondo":fondo.nombre, "fondo_id":fondo.pk, "comite":fondo.comite.nombre, "comite_id":fondo.comite_id, "manzana":str(fondo.manzana) if fondo.manzana_id else "Comité completo", "desde":desde.isoformat(), "anterior":str(anterior.pk) if anterior else None,
-            "inicial_efectivo":format(inicial,".2f"), "inicial_transferencia":format(inicial_transfer,".2f"), "cobros_efectivo":str(entradas["EFECTIVO"]), "cobros_transferencia":str(entradas["TRANSFERENCIA"]), "salidas_efectivo":str(salidas["EFECTIVO"]), "salidas_transferencia":str(salidas["TRANSFERENCIA"]), "esperado":str(inicial+entradas["EFECTIVO"]-salidas["EFECTIVO"]), "cierre_transferencia":str(inicial_transfer+entradas["TRANSFERENCIA"]-salidas["TRANSFERENCIA"]), "movimientos":detalle}
+            "inicial_efectivo":format(inicial,".2f"), "inicial_transferencia":format(inicial_transfer,".2f"), "cobros_efectivo":str(entradas["EFECTIVO"]), "cobros_transferencia":str(entradas["TRANSFERENCIA"]), "salidas_efectivo":str(salidas["EFECTIVO"]), "salidas_transferencia":str(salidas["TRANSFERENCIA"]), "esperado":str(inicial+entradas["EFECTIVO"]-salidas["EFECTIVO"]-reversiones["EFECTIVO"]), "cierre_transferencia":str(inicial_transfer+entradas["TRANSFERENCIA"]-salidas["TRANSFERENCIA"]-reversiones["TRANSFERENCIA"]), "movimientos":detalle}
+    if any(reversiones.values()):
+        data["reversiones_efectivo"] = str(reversiones["EFECTIVO"])
+        data["reversiones_transferencia"] = str(reversiones["TRANSFERENCIA"])
     if devuelto:
         data["rectifica"] = str(devuelto.pk)
     return data

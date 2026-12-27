@@ -2,7 +2,7 @@
 from decimal import Decimal
 from django.db.models import Count, DecimalField, Exists, F, OuterRef, Subquery, Sum, Value, Q
 from django.db.models.functions import Coalesce
-from .models import Abono, ConceptoTesoreria, ObligacionCiudadano
+from .models import Abono, ConceptoTesoreria, ObligacionCiudadano, ReversionAbono
 from .balance_autorizacion import limitar_balance
 
 CERO = Decimal("0.00")
@@ -38,7 +38,7 @@ def filtrar_dimension(qs, data, prefijo=""):
 
 
 def cartera(qs):
-    abonos = Abono.objects.filter(obligacion_id=OuterRef("pk")).order_by().values("obligacion_id").annotate(total=Sum("monto")).values("total")
+    abonos = Abono.objects.vigentes().filter(obligacion_id=OuterRef("pk")).order_by().values("obligacion_id").annotate(total=Sum("monto")).values("total")
     return qs.annotate(abonado_conocido=Coalesce(Subquery(abonos, output_field=DINERO), Value(CERO, output_field=DINERO)), abonos_desconocidos=Exists(Abono.objects.filter(obligacion_id=OuterRef("pk"), monto__isnull=True)))
 
 
@@ -54,7 +54,7 @@ def resumen_cartera(qs):
         saldo += max(o.monto_asignado-o.abonado_conocido, CERO)
         aplicado += min(o.monto_asignado, o.abonado_conocido)
     counts = vigente.aggregate(total=Count("pk"), pagadas=Count("pk", filter=Q(estado="PAGADO")), pendientes=Count("pk", filter=Q(estado="PENDIENTE")))
-    abonado = dinero(Abono.objects.filter(obligacion_id__in=qs.exclude(estado="CANCELADO").values("pk")), "monto")
+    abonado = dinero(Abono.objects.vigentes().filter(obligacion_id__in=qs.exclude(estado="CANCELADO").values("pk")), "monto")
     return {**counts, "abonado": abonado, "asignado": asignado, "saldo": None if desconocidos else saldo, "saldo_conocido": saldo, "desconocidos": desconocidos,
             "cumplimiento_monetario": None if desconocidos or not asignado["valor"] else aplicado/asignado["valor"]*100,
             "cumplimiento_cantidad": counts["pagadas"]/Decimal(counts["total"])*100 if counts["total"] else None,
@@ -69,7 +69,15 @@ def datos_balance(user, data):
     conceptos = filtrar_dimension(conceptos_autorizados(user), data)
     cohorte = conceptos.filter(fecha__gte=data["desde"], fecha__lte=data["hasta"])
     obligaciones = obligaciones_autorizadas(user).filter(concepto_id__in=cohorte.values("pk"))
-    abonos = abonos_autorizados(user).filter(obligacion__concepto_id__in=conceptos.values("pk"), fecha__gte=data["desde"], fecha__lte=data["hasta"])
+    abonos_scope = abonos_autorizados(user).filter(obligacion__concepto_id__in=conceptos.values("pk"))
+    if data.get("estado"):
+        abonos_scope = abonos_scope.filter(obligacion__estado=data["estado"])
+    abonos = abonos_scope.filter(fecha__range=(data["desde"], data["hasta"]))
+    ajustes = ReversionAbono.objects.filter(
+        abono_id__in=abonos_scope.order_by().values("pk"), estado="APROBADA",
+        resuelta_en__date__range=(data["desde"], data["hasta"]),
+    )
+    revertido = dinero(ajustes, "abono__monto")
     if data.get("estado"):
         obligaciones = obligaciones.filter(estado=data["estado"])
         abonos = abonos.filter(obligacion__estado=data["estado"])
@@ -82,7 +90,9 @@ def datos_balance(user, data):
     from django.db.models.functions import TruncMonth
     mensual = agrupacion(abonos.annotate(mes_balance=TruncMonth("fecha")), "mes_balance")
     mensual.sort(key=lambda r:r["mes_balance"])
-    return {"recaudacion": dinero(abonos, "monto"), "cartera": resumen, "origenes": origenes, "por_comite": por_comite, "por_territorio": por_territorio, "mensual": mensual,
+    cobrado = dinero(abonos, "monto")
+    return {"recaudacion": cobrado, "reversiones": revertido,
+            "recaudacion_neta": cobrado["conocido"] - revertido["conocido"], "cartera": resumen, "origenes": origenes, "por_comite": por_comite, "por_territorio": por_territorio, "mensual": mensual,
             "cobros_canceladas": dinero(abonos.filter(obligacion__estado="CANCELADO"), "monto"), "cantidad_cobros_canceladas": abonos.filter(obligacion__estado="CANCELADO").count(), "cobros_sin_fondo": abonos.filter(movimiento_recurso__isnull=True).count(),
             "conceptos": cohorte, "abonos": abonos, "obligaciones": obligaciones,
             "grafica": {"origenes": [{"nombre": r["etiqueta"], "monto": str(r["conocido"])} for r in origenes], "meses": [{"nombre":r["mes_balance"].strftime("%m/%Y"), "monto":str(r["conocido"])} for r in mensual]}}

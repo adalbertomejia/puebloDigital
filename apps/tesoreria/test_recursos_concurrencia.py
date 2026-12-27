@@ -12,7 +12,7 @@ from apps.comites.models import Comite
 from apps.comites.test_helpers import asignar_cargo
 from apps.core.models import Ciudadano
 from .models import FondoRecurso, MovimientoRecurso, CorteRecurso, ConceptoTesoreria, ObligacionCiudadano, Abono
-from . import recursos
+from . import recursos, reversiones
 
 
 @skipUnless(connection.vendor=="postgresql", "Los bloqueos financieros se verifican con PostgreSQL.")
@@ -76,3 +76,22 @@ class RecursosConcurrenciaTests(TransactionTestCase):
 
         self.paralelo(accion, esperados=(clave, clave))
         self.assertEqual(Abono.objects.count(), 1)
+
+
+    def test_dos_autorizaciones_compensan_un_solo_movimiento(self):
+        secretaria = get_user_model().objects.create_user("secretaria-concurrente")
+        delegado = get_user_model().objects.create_user("delegado-concurrente")
+        asignar_cargo(user=secretaria, comite=self.comite, rol="SECRETARIO")
+        asignar_cargo(user=delegado, comite=self.comite, rol="PRESIDENTE")
+        abono = self.o.acreditar(100, usuario=secretaria, fondo=self.fondo, medio="EFECTIVO", clave_operacion=uuid.uuid4())
+        solicitud = reversiones.solicitar(usuario=secretaria, abono=abono, motivo="Duplicado", clave=uuid.uuid4())
+
+        def autorizar(usuario, fondo):
+            return reversiones.resolver(
+                usuario=delegado, solicitud=solicitud, decision="APROBADA", motivo="Recibo cotejado",
+            ).pk
+
+        self.paralelo(autorizar, esperados=(solicitud.pk, solicitud.pk))
+        self.assertEqual(MovimientoRecurso.objects.filter(tipo="REVERSION").count(), 1)
+        self.assertEqual(recursos.resumen_fondo(self.fondo)["efectivo"], 500)
+        self.assertEqual(self.o.saldo_pendiente, 100)

@@ -196,7 +196,7 @@ class ObligacionCiudadano(TimeStampedModel):
 
     @property
     def total_abonado(self):
-        return self.abonos.aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
+        return self.abonos.vigentes().aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
 
     @property
     def saldo_pendiente(self):
@@ -211,7 +211,7 @@ class ObligacionCiudadano(TimeStampedModel):
             self.save(update_fields=["estado", "updated_at"])
         return self.estado
 
-    def acreditar(self, monto, fecha=None, notas="", *, usuario=None, referencia="", fondo=None, medio=None, clave_operacion=None):
+    def acreditar(self, monto, fecha=None, notas="", *, usuario=None, referencia="", fondo=None, medio=None, clave_operacion=None, reversion=None):
         monto = Decimal(str(monto))
         with transaction.atomic():
             from .autorizacion import puede_abonar_obligacion
@@ -227,6 +227,12 @@ class ObligacionCiudadano(TimeStampedModel):
             if usuario is not None and not puede_abonar_obligacion(usuario, obligacion):
                 raise ValidationError("No tienes autorización para abonar esta obligación.")
 
+            if reversion is not None:
+                from .reversiones import puede_solicitar
+                reversion = ReversionAbono.objects.select_for_update().get(pk=reversion.pk)
+                if (reversion.estado != "APROBADA" or reversion.abono.obligacion_id != obligacion.pk
+                        or not puede_solicitar(usuario, reversion.abono)):
+                    raise ValidationError("Esta autorización no corresponde a la obligación.")
             fecha = fecha or timezone.localdate()
             if clave_operacion is not None:
                 anterior = Abono.de_operacion(clave_operacion)
@@ -237,10 +243,13 @@ class ObligacionCiudadano(TimeStampedModel):
                                     anterior.referencia, anterior.notas, anterior.creado_por_id)
                     destino = (fondo.pk, medio) if fondo is not None else None
                     destino_anterior = (movimiento.fondo_id, movimiento.medio) if movimiento else None
-                    if datos != registrados or destino != destino_anterior:
+                    enlace = getattr(anterior, "corrige_reversion", None)
+                    if datos != registrados or destino != destino_anterior or enlace != reversion:
                         raise ValidationError("La operación ya corresponde a otro cobro o a otros datos.")
                     self.refresh_from_db()
                     return anterior
+            if reversion is not None and reversion.reemplazo_id:
+                raise ValidationError("La reversión ya tiene un abono de reemplazo.")
             if usuario is not None and fondo is None and requiere_fondo_delegacion(usuario, obligacion):
                 raise ValidationError("Selecciona el fondo de Delegación que recibe el pago.")
             if obligacion.estado == self.Estados.CANCELADO:
@@ -265,6 +274,9 @@ class ObligacionCiudadano(TimeStampedModel):
             if fondo is not None:
                 from .recursos import registrar_cobro
                 registrar_cobro(usuario=usuario, fondo=fondo, abono=abono, medio=medio, clave_operacion=clave_operacion)
+            if reversion is not None:
+                reversion.reemplazo = abono
+                reversion.save(update_fields=["reemplazo", "updated_at"])
             obligacion.actualizar_estado_por_abonos(save=True)
             if usuario is not None:
                 from .auditoria import registrar_movimiento
@@ -276,7 +288,17 @@ class ObligacionCiudadano(TimeStampedModel):
         return f"{self.ciudadano.nombre_completo} · {self.concepto.concepto}"
 
 
+class AbonoQuerySet(models.QuerySet):
+    def con_estado_reversion(self):
+        aprobadas = ReversionAbono.objects.filter(abono_id=models.OuterRef("pk"), estado="APROBADA")
+        return self.annotate(revertido=models.Exists(aprobadas))
+
+    def vigentes(self):
+        return self.exclude(reversiones__estado="APROBADA")
+
+
 class Abono(TimeStampedModel):
+    objects = AbonoQuerySet.as_manager()
     clave_operacion = models.UUIDField(null=True, blank=True, unique=True, editable=False)
 
     creado_por = models.ForeignKey(
@@ -319,7 +341,7 @@ class Abono(TimeStampedModel):
         if obligacion.estado == ObligacionCiudadano.Estados.PAGADO and not self.pk:
             raise ValidationError("No se pueden registrar abonos sobre una obligación pagada.")
 
-        abonos_existentes = obligacion.abonos.all()
+        abonos_existentes = obligacion.abonos.vigentes()
         if self.pk:
             abonos_existentes = abonos_existentes.exclude(pk=self.pk)
         total_existente = abonos_existentes.aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
@@ -328,11 +350,14 @@ class Abono(TimeStampedModel):
             raise ValidationError(f"El abono no puede superar el saldo pendiente de ${saldo_disponible:.2f}.")
 
     def save(self, *args, **kwargs):
-        if self.pk and MovimientoRecurso.objects.filter(abono_id=self.pk).exists():
+        if self.pk and (
+            MovimientoRecurso.objects.filter(abono_id=self.pk).exists()
+            or self.reversiones.exists() or hasattr(self, "corrige_reversion")
+        ):
             previo = type(self).objects.get(pk=self.pk)
             campos = ("monto", "fecha", "obligacion_id", "referencia", "notas", "creado_por_id")
             if any(getattr(self, c) != getattr(previo, c) for c in campos):
-                raise ValidationError("Este abono ya tiene un movimiento de recursos documentado y no puede modificarse.")
+                raise ValidationError("Este abono tiene evidencia financiera vinculada y no puede modificarse.")
         self.full_clean()
         super().save(*args, **kwargs)
 
@@ -378,3 +403,4 @@ class RegistroFinanciero(models.Model):
 
 
 from .recursos_models import FondoRecurso, MovimientoRecurso, CorteRecurso, EventoCorteRecurso
+from .reversiones_models import ReversionAbono

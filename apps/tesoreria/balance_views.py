@@ -95,7 +95,7 @@ def balance_transparencia(request):
         datos = balances.datos_balance(request.user,data) if data else None
         base = f"{data}|{datos['recaudacion'] if datos else 'invalido'}|{datos['origenes'] if datos else ''}|{datos['cartera'] if datos else ''}"
         if datos:
-            base += str({k: datos[k] for k in ("por_comite", "por_territorio", "mensual", "cobros_canceladas", "cobros_sin_fondo")})
+            base += str({k: datos[k] for k in ("por_comite", "por_territorio", "mensual", "cobros_canceladas", "cobros_sin_fondo", "reversiones")})
         referencia = hashlib.sha256(base.encode()).hexdigest()[:16].upper()
         if request.GET.get("exportar") == "csv":
             if data is None:
@@ -113,6 +113,8 @@ def balance_transparencia(request):
             for r in datos["origenes"]:
                 w.writerow([r["etiqueta"],r["conocido"],r["desconocidos"]])
             w.writerow(["Total recibido conocido",datos["recaudacion"]["conocido"],datos["recaudacion"]["desconocidos"]])
+            w.writerow(["Reversiones por fecha de autorización", datos["reversiones"]["conocido"]])
+            w.writerow(["Recaudación neta conocida", datos["recaudacion_neta"]])
             w.writerow(["Asignado vigente conocido",datos["cartera"]["asignado"]["conocido"],datos["cartera"]["asignado"]["desconocidos"]])
             w.writerow(["Saldo actual de cohorte",datos["cartera"]["saldo"] if datos["cartera"]["saldo"] is not None else "Indeterminado"])
             return response
@@ -152,7 +154,7 @@ def fondo_crear(request):
 @require_GET
 def fondo_detalle(request, pk):
     fondo = get_object_or_404(fondos_visibles(request.user), pk=pk)
-    page=Paginator(fondo.movimientos.select_related("registrado_por").all(),25).get_page(request.GET.get("page"))
+    page=Paginator(fondo.movimientos.select_related("registrado_por", "revierte__abono").all(),25).get_page(request.GET.get("page"))
     ultimo_corte = fondo.cortes.first()
     return render(request, "dashboard/balance/fondo_detalle.html", {
         "fondo": fondo, "saldo": recursos.resumen_fondo(fondo), "page": page,
@@ -213,7 +215,11 @@ def preparar_corte(request, pk):
 def cortes_recursos(request):
     exigir_balance(request.user)
     qs=CorteRecurso.objects.filter(fondo__in=fondos_visibles(request.user)).select_related("fondo__comite","preparado_por","revisado_por")
-    return render(request,"dashboard/balance/cortes.html",{"page":Paginator(qs,25).get_page(request.GET.get("page"))})
+    from .reversiones import comites_revision
+    return render(request, "dashboard/balance/cortes.html", {
+        "page": Paginator(qs, 25).get_page(request.GET.get("page")),
+        "mostrar_reversiones": bool(comites_revision(request.user)),
+    })
 
 
 @login_required

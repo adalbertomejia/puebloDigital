@@ -51,6 +51,8 @@ from apps.core.views import (
     mis_responsabilidades,
 )
 
+from apps.tesoreria.reversiones_views import reversiones_pendientes, resolver_reversion, solicitar_reversion
+
 urlpatterns = [
     path("tesoreria/", include("apps.tesoreria.balance_urls")),
     path('', home, name='home'),
@@ -72,6 +74,9 @@ urlpatterns = [
     path('tesoreria/seleccionar-obligacion/', seleccionar_obligacion, name='seleccionar_obligacion'),
     path('selectores/ciudadanos-finanzas/', CiudadanoFinancieroAutocomplete.as_view(), name='ciudadano_financiero_autocomplete'),
     path('selectores/obligaciones-finanzas/', ObligacionFinancieraAutocomplete.as_view(), name='obligacion_financiera_autocomplete'),
+    path("tesoreria/reversiones/", reversiones_pendientes, name="reversiones_pendientes"),
+    path("tesoreria/reversiones/solicitar/<int:pk>/", solicitar_reversion, name="solicitar_reversion"),
+    path("tesoreria/reversiones/resolver/<int:pk>/", resolver_reversion, name="resolver_reversion"),
     path('tesoreria/recibos/', recibo_abono, name='buscar_recibo'),
     path('tesoreria/recibos/<str:folio>/', recibo_abono, name='recibo_abono'),
     path('tesoreria/actividad/', actividad_financiera, name='actividad_financiera'),

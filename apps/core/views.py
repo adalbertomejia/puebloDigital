@@ -1606,7 +1606,7 @@ def _metricas_conceptos(conceptos, usuario=None):
         pendientes=Count("pk", filter=Q(estado=ObligacionCiudadano.Estados.PENDIENTE)),
     )
     asignado = datos["total_asignado"] or Decimal("0.00")
-    abonado = Abono.objects.filter(
+    abonado = Abono.objects.vigentes().filter(
         obligacion_id__in=Subquery(obligaciones.values("pk")),
         obligacion__estado__in=[ObligacionCiudadano.Estados.PENDIENTE, ObligacionCiudadano.Estados.PAGADO],
     ).aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
@@ -2082,7 +2082,7 @@ def resumen_aportaciones(request):
 @login_required
 @acceso_financiero_requerido
 def exportar_aportaciones_csv(request):
-    abonos = abonos_filtrados(request.GET, queryset=limitar_finanzas(Abono.objects.all(), request.user, "obligacion__concepto__comite_id")).select_related(
+    abonos = abonos_filtrados(request.GET, queryset=limitar_finanzas(Abono.objects.all(), request.user, "obligacion__concepto__comite_id")).con_estado_reversion().select_related(
         "obligacion__ciudadano", "obligacion__ciudadano__manzana", "obligacion__concepto",
         "obligacion__concepto__manzana", "obligacion__concepto__comite", "creado_por",
     ).order_by("-fecha", "-created_at", "-pk")
@@ -2099,7 +2099,7 @@ def exportar_aportaciones_csv(request):
     response["Content-Disposition"] = f'attachment; filename="{nombre}_{timezone.localdate().isoformat()}.csv"'
     response.write("\ufeff")
     writer = csv.writer(response)
-    writer.writerow(["ID de abono", "Fecha", "Ciudadano", "Nombre", "Apellido paterno", "Apellido materno", "No. de contrato", "Manzana actual", "Naturaleza", "Concepto", "Comité", "Alcance", "Manzana del concepto", "Monto abonado", "Estado de la obligación", "Registrado por", "Fecha de registro", "Referencia del comprobante"])
+    writer.writerow(["ID de abono", "Fecha", "Ciudadano", "Nombre", "Apellido paterno", "Apellido materno", "No. de contrato", "Manzana actual", "Naturaleza", "Concepto", "Comité", "Alcance", "Manzana del concepto", "Monto abonado", "Estado de la obligación", "Registrado por", "Fecha de registro", "Referencia del comprobante", "Estado del recibo"])
     for abono in abonos.iterator(chunk_size=1000):
         obligacion, concepto, ciudadano = abono.obligacion, abono.obligacion.concepto, abono.obligacion.ciudadano
         writer.writerow([
@@ -2110,7 +2110,7 @@ def exportar_aportaciones_csv(request):
             concepto.get_alcance_display(), str(concepto.manzana) if concepto.manzana_id else "Sin asignar",
             abono.monto, obligacion.get_estado_display(),
             abono.creado_por.get_username() if abono.creado_por else "Autor no registrado",
-            abono.created_at.isoformat(), abono.referencia,
+            abono.created_at.isoformat(), abono.referencia, "Revertido" if abono.revertido else "Vigente",
         ])
     return response
 
@@ -2220,7 +2220,7 @@ def _metricas_concepto(concepto, usuario=None):
     resumen["total_asignado"] = resumen["total_asignado"] or Decimal("0.00")
     # Alias conservado para integraciones internas anteriores; la interfaz usa "asignado".
     resumen["total_generado"] = resumen["total_asignado"]
-    resumen["total_abonado"] = Abono.objects.filter(
+    resumen["total_abonado"] = Abono.objects.vigentes().filter(
         obligacion_id__in=Subquery(obligaciones.values("pk")),
         obligacion__estado__in=[ObligacionCiudadano.Estados.PENDIENTE, ObligacionCiudadano.Estados.PAGADO],
     ).aggregate(total=Sum("monto"))["total"] or Decimal("0.00")
@@ -2292,6 +2292,20 @@ def acreditar_obligacion(request, pk):
     obligacion = get_object_or_404(limitar_cobros(ObligacionCiudadano.objects.all(), request.user).select_related("ciudadano", "concepto"), pk=pk)
     if not puede_operar_finanzas(request.user):
         raise Http404
+    reversion_id = request.POST.get("reversion") if request.method == "POST" else request.GET.get("reversion")
+    correccion = None
+    if reversion_id:
+        from apps.tesoreria.models import ReversionAbono
+        from apps.tesoreria.selectores import identificador_valido
+        from apps.tesoreria.reversiones import puede_solicitar
+        correccion = get_object_or_404(
+            ReversionAbono.objects.select_related("abono__obligacion__concepto"),
+            pk=identificador_valido(reversion_id), estado="APROBADA", abono__obligacion=obligacion,
+        )
+        if not puede_solicitar(request.user, correccion.abono):
+            raise Http404
+        if correccion.reemplazo_id and request.method == "GET":
+            return redirect("recibo_abono", correccion.reemplazo.folio_recibo)
     concepto_url = reverse("tesoreria_concepto_detalle", args=[obligacion.concepto_id])
     selector_url = reverse("seleccionar_obligacion")
     siguiente = request.POST.get("next", request.GET.get("next", ""))
@@ -2304,7 +2318,7 @@ def acreditar_obligacion(request, pk):
         form = AbonoForm(request.POST, obligacion=obligacion, usuario=request.user)
         if form.is_valid():
             try:
-                abono = obligacion.acreditar(form.cleaned_data["monto"], form.cleaned_data["fecha"], form.cleaned_data["notas"], usuario=request.user, referencia=form.cleaned_data["referencia"], fondo=form.cleaned_data.get("fondo_recurso"), medio=form.cleaned_data.get("medio_recurso"), clave_operacion=form.cleaned_data.get("clave_recurso"))
+                abono = obligacion.acreditar(form.cleaned_data["monto"], form.cleaned_data["fecha"], form.cleaned_data["notas"], usuario=request.user, referencia=form.cleaned_data["referencia"], fondo=form.cleaned_data.get("fondo_recurso"), medio=form.cleaned_data.get("medio_recurso"), clave_operacion=form.cleaned_data.get("clave_recurso"), reversion=correccion)
                 saldo = obligacion.saldo_pendiente
                 messages.success(request, format_html(
                     'Abono registrado. Saldo pendiente: ${}. <a href="{}" target="_blank" rel="noopener">Imprimir recibo {}</a>',
@@ -2315,10 +2329,11 @@ def acreditar_obligacion(request, pk):
                 form.add_error(None, exc)
     else:
         form = AbonoForm(obligacion=obligacion, usuario=request.user)
-    abonos = list(obligacion.abonos.select_related("creado_por").order_by("-fecha", "-created_at", "-pk"))
+    abonos = list(obligacion.abonos.con_estado_reversion().select_related("creado_por").order_by("-fecha", "-created_at", "-pk"))
     return render(request, "dashboard/tesoreria_abono_form.html", {
         "form": form, "obligacion": obligacion,
         "abonos": abonos,
+        "correccion": correccion,
         "hay_importes_desconocidos": any(abono.monto is None for abono in abonos),
         "next": siguiente,
     })
@@ -2410,6 +2425,9 @@ def recibo_abono(request, folio=None):
         and Ciudadano.objects.visibles_para(request.user).filter(pk=abono.obligacion.ciudadano_id).exists()
     ):
         origen = ""
+    from apps.tesoreria.reversiones_views import contexto_recibo
     return render(request, "dashboard/recibo_abono.html", {
         "abono": abono, "obligacion": abono.obligacion, "expediente_origen": origen,
+        "reemplazo_de": getattr(abono, "corrige_reversion", None),
+        **contexto_recibo(request.user, abono),
     })

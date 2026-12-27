@@ -16,6 +16,10 @@
   <form method="post" class="space-y-4">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
+    {% if correccion %}
+      <input type="hidden" name="reversion" value="{{ correccion.pk }}">
+      <p>Corrección del recibo <a href="{% url 'recibo_abono' correccion.abono.folio_recibo %}">{{ correccion.abono.folio_recibo }}</a>.</p>
+    {% endif %}
     {{ form.as_p }}
     <div class="pd-actions">
       <button type="submit" class="pd-button pd-button--primary">Guardar abono</button>
@@ -28,7 +32,7 @@
   <ul class="expediente-registros">
     {% for abono in abonos %}
       <li>
-        <strong>{% if abono.monto is None %}Importe desconocido{% else %}${{ abono.monto|floatformat:2 }}{% endif %} · {{ abono.fecha }}</strong>
+        <strong>{% if abono.monto is None %}Importe desconocido{% else %}${{ abono.monto|floatformat:2 }}{% endif %} · {{ abono.fecha }}{% if abono.revertido %} · Revertido{% endif %}</strong>
         {% if abono.notas %}<p>{{ abono.notas }}</p>{% endif %}
         {% include 'dashboard/components/autoria_financiera.html' with registro=abono %}
         {% if abono.folio_recibo %}<a class="expediente-documento" href="{% url 'recibo_abono' abono.folio_recibo %}">Ver recibo {{ abono.folio_recibo }}</a>{% endif %}

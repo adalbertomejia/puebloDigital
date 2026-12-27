@@ -1,0 +1,18 @@
+{% extends 'dashboard/balance/base.html' %}
+{% block title %}Reversiones pendientes{% endblock %}
+{% block balance_content %}
+<header class="balance-heading">
+  <a href="{% url 'cortes_recursos' %}">← Volver a Cortes en revisión</a>
+  <h1>Reversiones pendientes</h1>
+</header>
+<section class="balance-card">
+  <ul>
+    {% for solicitud in page %}
+      <li><a href="{% url 'recibo_abono' solicitud.abono.folio_recibo %}">{{ solicitud.abono.folio_recibo }}</a>
+        · {{ solicitud.abono.obligacion.concepto }} · ${{ solicitud.abono.monto|floatformat:2 }}
+        · {{ solicitud.solicitante }} · {{ solicitud.created_at|date:'d/m/Y H:i' }}</li>
+    {% empty %}<li>Sin solicitudes pendientes.</li>{% endfor %}
+  </ul>
+  {% include 'dashboard/balance/paginacion.html' %}
+</section>
+{% endblock %}

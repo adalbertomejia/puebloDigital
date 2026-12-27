@@ -21,7 +21,7 @@ def anotar_conceptos(queryset=None, *, usuario=None):
     if queryset is None:
         queryset = ConceptoTesoreria.objects.all()
     obligaciones = ObligacionCiudadano.objects.filter(concepto=OuterRef("pk"))
-    abonos = Abono.objects.filter(
+    abonos = Abono.objects.vigentes().filter(
         obligacion__concepto=OuterRef("pk"),
         obligacion__estado__in=[ObligacionCiudadano.Estados.PENDIENTE, ObligacionCiudadano.Estados.PAGADO],
     )
@@ -68,10 +68,10 @@ def conceptos_filtrados(params, *, queryset=None, usuario=None):
 
 
 def anotar_obligaciones(queryset):
-    abonado = Abono.objects.filter(obligacion=OuterRef("pk")).values("obligacion").annotate(
+    abonado = Abono.objects.vigentes().filter(obligacion=OuterRef("pk")).values("obligacion").annotate(
         total=Sum("monto")
     ).values("total")[:1]
-    ultimo = Abono.objects.filter(obligacion=OuterRef("pk")).values("obligacion").annotate(
+    ultimo = Abono.objects.vigentes().filter(obligacion=OuterRef("pk")).values("obligacion").annotate(
         fecha=Max("fecha")
     ).values("fecha")[:1]
     return queryset.select_related("ciudadano", "ciudadano__manzana", "creado_por").annotate(
@@ -148,7 +148,7 @@ def buscar_movimientos_aportaciones(filtros, *, queryset=None):
     """Devuelve abonos reales filtrados; no mezcla obligaciones con movimientos."""
     if queryset is None:
         queryset = Abono.objects.all()
-    queryset = queryset.select_related(
+    queryset = queryset.con_estado_reversion().select_related(
         "creado_por", "obligacion__ciudadano", "obligacion__ciudadano__manzana",
         "obligacion__concepto", "obligacion__concepto__manzana",
     )
