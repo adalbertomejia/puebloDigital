@@ -80,6 +80,28 @@ class InterfazOperativaTests(TestCase):
             reverse("tesoreria_concepto_detalle", args=[self.obligacion.concepto_id]),
         )
 
+    def test_inicio_muestra_actividad_y_agua_segun_el_ambito(self):
+        self.obligacion.acreditar(10, usuario=self.usuario)
+        self.obligacion_ajena.acreditar(20, usuario=self.admin)
+        respuesta = self.client.get(reverse("dashboard_operativo"))
+
+        self.assertContains(respuesta, "Actividad reciente")
+        self.assertContains(respuesta, "Cuota propia")
+        self.assertNotContains(respuesta, "Cuota reservada")
+        self.assertContains(respuesta, "Revisar tomas")
+        self.assertNotContains(respuesta, "Acción masiva")
+        self.assertContains(
+            respuesta, f'href="{reverse("control_asistencias")}"', count=1,
+        )
+
+        usuario_basico = get_user_model().objects.create_user(username="cuenta-basica-ui")
+        self.client.force_login(usuario_basico)
+        respuesta = self.client.get(reverse("dashboard_operativo"))
+        self.assertNotContains(respuesta, "Cuota propia")
+        self.assertNotContains(respuesta, "Revisar tomas")
+        self.assertNotContains(respuesta, "Acciones rápidas")
+        self.assertContains(respuesta, "Aún no hay actividad registrada en tu ámbito.")
+
     def test_selector_busca_por_toma_y_no_filtra_datos_ajenos(self):
         url=reverse("ciudadano_financiero_autocomplete")
         datos=self.client.get(url,{"q":"T-UI-099"}).json()

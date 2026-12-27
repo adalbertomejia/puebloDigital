@@ -416,8 +416,6 @@ def home(request):
 @login_required
 def dashboard_operativo(request):
     q = request.GET.get("q", "").strip()
-    tomas_visibles = Toma.objects.all() if puede_operar_agua(request.user) else Toma.objects.none()
-
     ciudadanos_qs = (
         Ciudadano.objects.visibles_para(request.user).select_related("toma", "manzana")
         .annotate(
@@ -437,69 +435,69 @@ def dashboard_operativo(request):
     paginator = Paginator(ciudadanos_qs, 12)
     ciudadanos_page = paginator.get_page(request.GET.get("page"))
 
-    metricas = {
-        "total_ciudadanos": Ciudadano.objects.visibles_para(request.user).count(),
-        "ciudadanos_activos": Ciudadano.objects.visibles_para(request.user).filter(activo=True).count(),
-        "morosos_faena": RegistroFaena.objects.visibles_para(request.user).filter(genera_adeudo=True).exclude(faena__estado="CANCELADA").values("ciudadano").distinct().count(),
-        "tomas_suspendidas": tomas_visibles.filter(estado=Toma.Estados.SUSPENDIDA).count(),
-        "pagos_mes": limitar_finanzas(Pago.objects.all(), request.user).filter(fecha__month=timezone.localdate().month, fecha__year=timezone.localdate().year).count(),
-    }
-
-    pagos_recientes = list(limitar_finanzas(Pago.objects.all(), request.user).select_related("ciudadano", "comite").order_by("-fecha", "-created_at")[:5])
-    cooperaciones_recientes = list(
-        limitar_finanzas(Cooperacion.objects.all(), request.user).select_related("ciudadano", "comite").order_by("-fecha", "-created_at")[:5]
-    )
-    faenas_recientes = list(Faena.objects.visibles_para(request.user).select_related("comite").order_by("-fecha", "-created_at")[:5])
-    juntas_programadas = (
-        Junta.objects.visibles_para(request.user).select_related("comite", "manzana")
-        .annotate(total_registros=Count("asistencias", distinct=True))
-        .filter(estado=Junta.Estados.PROGRAMADA, total_registros=0)
-        .order_by("fecha")[:10]
-    )
-
-    actividad_reciente = sorted(
-        chain(
-            [{"tipo": "Pago", "fecha": p.fecha, "label": f"{p.ciudadano.nombre_completo} • {p.get_tipo_display()} • ${p.monto}"} for p in pagos_recientes],
-            [
-                {
-                    "tipo": "Cooperación",
-                    "fecha": c.fecha,
-                    "label": f"{c.ciudadano.nombre_completo} • {c.get_tipo_display()} • ${c.monto}",
-                }
-                for c in cooperaciones_recientes
-            ],
-            [{"tipo": "Faena", "fecha": f.fecha, "label": f"{f.comite.nombre if f.comite else f.manzana} • {f.descripcion}"} for f in faenas_recientes],
-        ),
-        key=lambda x: x["fecha"],
-        reverse=True,
-    )[:10]
-
-    tarjeta_agua = {
-        "tomas_pendientes": tomas_visibles.filter(estado__in=[Toma.Estados.SUSPENDIDA, Toma.Estados.CANCELADA]).count(),
-        "morosos_agua": limitar_finanzas(Pago.objects.all(), request.user).filter(tipo=Pago.Tipos.SERVICIO).values("ciudadano").distinct().count(),
-    }
-
-    tarjeta_faena = {
-        "proximas_faenas": Faena.objects.visibles_para(request.user).filter(estado=Faena.Estados.PROGRAMADA).order_by("fecha")[:5],
-        "con_adeudo": RegistroFaena.objects.visibles_para(request.user).filter(genera_adeudo=True).exclude(faena__estado="CANCELADA").values("ciudadano").distinct().count(),
-        "monto_total_adeudos": RegistroFaena.objects.visibles_para(request.user).filter(genera_adeudo=True).exclude(faena__estado="CANCELADA").aggregate(total=Sum("monto_adeudo"))["total"] or 0,
-    }
-
     context = {
         "q": q,
         "puede_editar_ciudadanos": _puede_guardar_ciudadano(request.user, "change"),
-        "puede_registrar_ciudadano": _puede_guardar_ciudadano(request.user, "add"),
-        "puede_registrar_abono": puede_operar_finanzas(request.user),
-        "metricas": metricas,
         "ciudadanos": ciudadanos_page,
-        "actividad_reciente": actividad_reciente,
-        "tarjeta_agua": tarjeta_agua,
-        "tarjeta_faena": tarjeta_faena,
-        "faenas_programadas": Faena.objects.visibles_para(request.user).annotate(total_registros=Count("registros", distinct=True)).filter(estado=Faena.Estados.PROGRAMADA, total_registros=0).order_by("fecha")[:10],
-        "juntas_programadas": juntas_programadas,
     }
     if request.headers.get("HX-Request") == "true":
         return render(request, "dashboard/partials/inicio_ciudadanos_resultados.html", context)
+
+    usuario = request.user
+    hoy = timezone.localdate()
+    pagos = limitar_finanzas(Pago.objects.all(), usuario)
+    puede_ver_agua = puede_operar_agua(usuario)
+    tarjeta_agua = None
+    if puede_ver_agua:
+        tarjeta_agua = Toma.objects.aggregate(
+            suspendidas=Count("pk", filter=Q(estado=Toma.Estados.SUSPENDIDA)),
+            canceladas=Count("pk", filter=Q(estado=Toma.Estados.CANCELADA)),
+            sin_ciudadano=Count("pk", filter=Q(ciudadano__isnull=True)),
+        )
+
+    actividad = []
+    for tipo, registros in (
+        ("Pago", pagos),
+        ("Cooperación", limitar_finanzas(Cooperacion.objects.all(), usuario)),
+    ):
+        for registro in registros.select_related("ciudadano", "comite").order_by("-created_at", "-pk")[:5]:
+            actividad.append({
+                "tipo": tipo, "fecha": registro.created_at, "titulo": registro.ciudadano.nombre_completo,
+                "detalle": f"{registro.comite} · {registro.get_tipo_display()}",
+                "monto": registro.monto,
+            })
+
+    abonos = limitar_finanzas(Abono.objects.all(), usuario, "obligacion__concepto__comite_id")
+    for abono in abonos.select_related("obligacion__ciudadano", "obligacion__concepto__comite").order_by("-created_at", "-pk")[:5]:
+        actividad.append({
+            "tipo": "Abono", "fecha": abono.created_at, "titulo": abono.obligacion.ciudadano.nombre_completo,
+            "detalle": abono.obligacion.concepto.concepto, "monto": abono.monto,
+        })
+
+    for tipo, modelo, campo, ruta in (
+        ("Faena", Faena, "descripcion", "control_asistencias_faena_detalle"),
+        ("Junta", Junta, "tema", "control_asistencias_junta_detalle"),
+    ):
+        eventos = modelo.objects.visibles_para(usuario).select_related("comite", "manzana").order_by("-created_at", "-pk")[:5]
+        for evento in eventos:
+            actividad.append({
+                "tipo": tipo, "fecha": evento.created_at, "titulo": getattr(evento, campo),
+                "detalle": f"{evento.comite or evento.manzana or 'Comunidad'} · {evento.get_estado_display()}",
+                "url": reverse(ruta, args=[evento.pk]),
+            })
+
+    context.update({
+        "puede_registrar_ciudadano": _puede_guardar_ciudadano(usuario, "add"),
+        "puede_registrar_abono": puede_operar_finanzas(usuario),
+        "metricas": {
+            "total_ciudadanos": Ciudadano.objects.visibles_para(usuario).count(),
+            "ciudadanos_activos": Ciudadano.objects.visibles_para(usuario).filter(activo=True).count(),
+            "morosos_faena": RegistroFaena.objects.visibles_para(usuario).filter(genera_adeudo=True).exclude(faena__estado="CANCELADA").values("ciudadano").distinct().count(),
+            "pagos_mes": pagos.filter(fecha__month=hoy.month, fecha__year=hoy.year).count(),
+        },
+        "actividad_reciente": sorted(actividad, key=lambda item: item["fecha"], reverse=True)[:5],
+        "tarjeta_agua": tarjeta_agua,
+    })
     return render(request, "dashboard/operativo.html", context)
 
 

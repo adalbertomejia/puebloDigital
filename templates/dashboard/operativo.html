@@ -2,57 +2,96 @@
 {% load static %}
 {% block title %}Inicio{% endblock %}
 {% block content %}
-<header class="pd-page-heading">
-  <div><h1>Inicio</h1><p>Consulta información de la comunidad y accede a las tareas frecuentes.</p></div>
-</header>
+<div class="inicio-panel">
+  <header class="pd-page-heading">
+    <div><h1>Inicio</h1></div>
+  </header>
 
-<section class="pd-grid pd-grid--dashboard" aria-label="Herramientas principales">
-  <article class="pd-panel pd-panel--accent">
-    <h2 class="pd-section-title">Buscar ciudadanos</h2>
-    <form method="get" action="{% url 'dashboard_operativo' %}" role="search" data-dynamic-citizen-search>
-      <div class="pd-form-group">
-        <label for="dashboard-q">Nombre, contrato o toma</label>
-        <span id="dashboard-q-hint" class="pd-hint">Escribe uno o varios datos para localizar un expediente.</span>
-        <input class="pd-input" id="dashboard-q" type="search" name="q" value="{{ q }}" aria-describedby="dashboard-q-hint">
+  <div class="inicio-panel__superior">
+    <section class="pd-panel inicio-panel__busqueda" aria-labelledby="inicio-busqueda">
+      <h2 id="inicio-busqueda" class="pd-section-title">Buscar ciudadanos</h2>
+      <form method="get" action="{% url 'dashboard_operativo' %}" role="search" data-dynamic-citizen-search>
+        <div class="pd-form-group">
+          <label for="dashboard-q">Nombre, contrato o toma</label>
+          <input class="pd-input" id="dashboard-q" type="search" name="q" value="{{ q }}">
+        </div>
+        <div class="inicio-panel__botones">
+          <button class="pd-button pd-button--primary" type="submit">Buscar ciudadano</button>
+          <a class="inicio-panel__salto" href="#citizen-search-results">Ir a resultados <span aria-hidden="true">↓</span></a>
+          <span class="pd-dynamic-search__loading" aria-hidden="true">Actualizando…</span>
+        </div>
+      </form>
+
+      {% if puede_registrar_ciudadano or puede_registrar_abono %}
+      <div class="inicio-panel__tareas">
+        <h3 class="pd-section-title">Acciones rápidas</h3>
+        <ul class="pd-action-list">
+          {% if puede_registrar_ciudadano %}<li><a class="pd-action-primary" href="{% url 'crear_ciudadano_operativo' %}">Registrar ciudadano</a></li>{% endif %}
+          {% if puede_registrar_abono %}<li><a href="{% url 'seleccionar_obligacion' %}">Registrar abono</a></li>{% endif %}
+        </ul>
       </div>
-      <div class="pd-actions" style="margin-top: 1rem"><button class="pd-button pd-button--primary" type="submit">Buscar ciudadano</button><span class="pd-dynamic-search__loading" aria-hidden="true">Actualizando…</span></div>
-    </form>
-  </article>
-  <article class="pd-panel">
-    <h2 class="pd-section-title">Acciones rápidas</h2>
-    <ul class="pd-action-list">
-      {% if puede_registrar_ciudadano %}
-      <li><a class="pd-action-primary" href="{% url 'crear_ciudadano_operativo' %}">Registrar ciudadano</a></li>
       {% endif %}
-      {% if puede_registrar_abono %}
-      <li><a href="{% url 'seleccionar_obligacion' %}">Registrar abono</a></li>
-      {% endif %}
-      <li><a href="{% url 'control_asistencias' %}">Control de Asistencias</a></li>
-    </ul>
-  </article>
-</section>
+    </section>
 
-<h2 class="pd-section-title" style="margin-top: 2rem">Indicadores de la comunidad</h2>
-<section class="pd-metrics" aria-label="Indicadores de la comunidad">
-  <article class="pd-metric"><p class="pd-metric__label">Ciudadanos</p><p class="pd-metric__value">{{ metricas.total_ciudadanos }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Activos</p><p class="pd-metric__value">{{ metricas.ciudadanos_activos }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Con adeudos de faena</p><p class="pd-metric__value">{{ metricas.morosos_faena }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Tomas suspendidas</p><p class="pd-metric__value">{{ metricas.tomas_suspendidas }}</p></article>
-  <article class="pd-metric"><p class="pd-metric__label">Pagos del mes</p><p class="pd-metric__value">{{ metricas.pagos_mes }}</p></article>
-</section>
-
-<section class="pd-grid pd-grid--dashboard">
-  <div class="pd-stack" id="citizen-search-results" aria-live="polite" aria-busy="false">
-    {% include 'dashboard/partials/inicio_ciudadanos_resultados.html' %}
+    <section id="actividad-reciente" class="pd-panel inicio-actividad" aria-labelledby="inicio-actividad-titulo">
+      <header class="inicio-actividad__encabezado">
+        <h2 id="inicio-actividad-titulo" class="pd-section-title">Actividad reciente</h2>
+        {% if puede_operar_finanzas %}<a class="inicio-panel__enlace" href="{% url 'actividad_financiera' %}">Ver actividad financiera <span aria-hidden="true">→</span></a>{% endif %}
+      </header>
+      <ol class="inicio-actividad__lista">
+        {% for item in actividad_reciente %}
+        <li class="inicio-actividad__evento">
+          <span class="inicio-actividad__marca" aria-hidden="true"></span>
+          <div class="inicio-actividad__contenido">
+            <p class="inicio-actividad__tipo">{{ item.tipo }}</p>
+            <p class="inicio-actividad__titulo">{% if item.url %}<a href="{{ item.url }}">{{ item.titulo }}</a>{% else %}{{ item.titulo }}{% endif %}</p>
+            <p class="inicio-actividad__detalle">{{ item.detalle }}</p>
+          </div>
+          <div class="inicio-actividad__datos">
+            <time datetime="{{ item.fecha|date:'c' }}">{{ item.fecha|date:'j M · H:i' }}</time>
+            {% if item.tipo == 'Pago' or item.tipo == 'Cooperación' or item.tipo == 'Abono' %}
+              <strong>{% if item.monto is None %}Importe desconocido{% else %}${{ item.monto|floatformat:2 }}{% endif %}</strong>
+            {% endif %}
+          </div>
+        </li>
+        {% empty %}
+        <li class="inicio-actividad__vacio">Aún no hay actividad registrada en tu ámbito.</li>
+        {% endfor %}
+      </ol>
+    </section>
   </div>
 
-  <aside id="actividad-reciente" class="pd-stack" aria-label="Actividad y acciones masivas">
-    <article class="pd-panel"><h2 class="pd-section-title">Actividad reciente</h2><ul class="space-y-3 text-sm">{% for item in actividad_reciente %}<li><strong>{{ item.tipo }}</strong> · {{ item.label }} <span class="pd-muted">({{ item.fecha }})</span></li>{% empty %}<li>Sin actividad reciente.</li>{% endfor %}</ul></article>
-    <article class="pd-panel"><h2 class="pd-section-title">Acción masiva: Faenas</h2><p class="pd-muted">Genera registros pendientes para ciudadanos activos.</p><div class="pd-stack">{% for faena in faenas_programadas %}<form method="post" action="{% url 'generar_registros_faena' faena.id %}">{% csrf_token %}<p>{{ faena.fecha }} · {{ faena.descripcion }}</p><button class="pd-button pd-button--success" type="submit">Generar registros</button></form>{% empty %}<p>No hay faenas programadas.</p>{% endfor %}</div></article>
-    <article class="pd-panel"><h2 class="pd-section-title">Acción masiva: Juntas</h2><p class="pd-muted">Genera registros pendientes para ciudadanos activos.</p><div class="pd-stack">{% for junta in juntas_programadas %}<form method="post" action="{% url 'generar_registros_junta' junta.id %}">{% csrf_token %}<p>{{ junta.fecha }} · {{ junta.tema }}</p><button class="pd-button pd-button--success" type="submit">Generar registros</button></form>{% empty %}<p>No hay juntas programadas.</p>{% endfor %}</div></article>
-    <article class="pd-panel"><h2 class="pd-section-title">Agua</h2><p>Tomas pendientes o suspendidas: <strong>{{ tarjeta_agua.tomas_pendientes }}</strong></p><p>Ciudadanos con pagos de servicio: <strong>{{ tarjeta_agua.morosos_agua }}</strong></p></article>
-  </aside>
-</section>
+  <div class="inicio-panel__resumen{% if tarjeta_agua %} inicio-panel__resumen--agua{% endif %}">
+    {% if puede_consultar_padron or puede_operar_finanzas %}
+    <section class="pd-panel inicio-resumen" aria-labelledby="inicio-resumen-titulo">
+      <h2 id="inicio-resumen-titulo" class="pd-section-title">Resumen de tu ámbito</h2>
+      <dl class="expediente-fichas">
+        {% if puede_consultar_padron %}
+        <div><dt>Ciudadanos</dt><dd>{{ metricas.total_ciudadanos }}</dd></div>
+        <div><dt>Activos</dt><dd>{{ metricas.ciudadanos_activos }}</dd></div>
+        <div><dt>Con adeudos de faena</dt><dd>{{ metricas.morosos_faena }}</dd></div>
+        {% endif %}
+        {% if puede_operar_finanzas %}<div><dt>Pagos históricos del mes</dt><dd>{{ metricas.pagos_mes }}</dd></div>{% endif %}
+      </dl>
+    </section>
+    {% endif %}
+    {% if tarjeta_agua %}
+    <section class="pd-panel inicio-agua" aria-labelledby="inicio-agua-titulo">
+      <header><h2 id="inicio-agua-titulo" class="pd-section-title">Agua</h2><p class="pd-muted">Tomas por revisar</p></header>
+      <dl class="expediente-fichas">
+        <div><dt>Suspendidas</dt><dd>{{ tarjeta_agua.suspendidas }}</dd></div>
+        <div><dt>Canceladas</dt><dd>{{ tarjeta_agua.canceladas }}</dd></div>
+        <div><dt>Sin ciudadano</dt><dd>{{ tarjeta_agua.sin_ciudadano }}</dd></div>
+      </dl>
+      <a class="inicio-panel__enlace inicio-agua__enlace" href="{% url 'control_agua' %}">Revisar tomas <span aria-hidden="true">→</span></a>
+    </section>
+    {% endif %}
+  </div>
+
+  <section class="pd-stack inicio-panel__ciudadanos" id="citizen-search-results" aria-label="Resultados de ciudadanos" aria-live="polite" aria-busy="false">
+    {% include 'dashboard/partials/inicio_ciudadanos_resultados.html' %}
+  </section>
+</div>
 <noscript><p class="pd-muted">La búsqueda funciona mediante el botón Buscar ciudadano sin necesidad de JavaScript.</p></noscript>
 <script src="{% static 'js/buscar-ciudadanos.js' %}" defer></script>
 {% endblock %}
