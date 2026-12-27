@@ -26,15 +26,15 @@
       {% else %}
         <a href="#participantes" class="pd-button pd-button--primary">Consultar participantes</a>
       {% endif %}
-      <details class="asistencia-detalle__opciones">
-        <summary>Más acciones</summary>
-        <div class="asistencia-detalle__herramientas">
-          {% if estado_edit_url %}<a href="{{ estado_edit_url }}" class="pd-button pd-button--secondary">Editar estado</a>{% endif %}
-          {% if admin_change_url %}<a href="{{ admin_change_url }}" class="pd-button pd-button--secondary">Editar evento</a>{% endif %}
-          {% include "dashboard/components/acciones_consulta.html" %}
-        </div>
-      </details>
     </div>
+    <details class="asistencia-detalle__opciones">
+      <summary>Más acciones</summary>
+      <div class="asistencia-detalle__herramientas">
+        {% if estado_edit_url %}<a href="{{ estado_edit_url }}" class="pd-button pd-button--secondary">Editar estado</a>{% endif %}
+        {% if admin_change_url %}<a href="{{ admin_change_url }}" class="pd-button pd-button--secondary">Editar evento</a>{% endif %}
+        {% include "dashboard/components/acciones_consulta.html" %}
+      </div>
+    </details>
   </header>
 
   <div class="asistencia-detalle__resumen">

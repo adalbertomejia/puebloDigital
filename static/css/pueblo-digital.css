@@ -562,10 +562,11 @@ a.concept-pagination__item:hover { border-color: #c7d2fe; background: #fff; colo
 .asistencia-detalle__acciones .pd-button, .asistencia-detalle__botones .pd-button { min-height: 44px; }
 .asistencia-detalle__acciones > .pd-button--primary { background: #116457; border-color: #116457; color: #fff; }
 .asistencia-detalle__acciones > .pd-button--primary:hover { background: #0b5046; border-color: #0b5046; }
-.asistencia-detalle__opciones { flex-basis: 100%; }
+.asistencia-detalle__opciones { grid-column: 1 / -1; min-width: 0; border-top: 1px solid #d7e1eb; }
+.asistencia-detalle__opciones[open] .asistencia-detalle__herramientas { padding: .75rem; border-radius: .75rem; background: #f2f6fa; }
 .asistencia-detalle__opciones summary { min-height: 44px; width: fit-content; padding-block: .65rem; cursor: pointer; color: #334155; }
 .asistencia-detalle__herramientas { display: flex; flex-wrap: wrap; gap: .5rem; }
-.asistencia-detalle__herramientas .pd-consulta-tools { flex-basis: 100%; }
+.asistencia-detalle__herramientas .pd-consulta-tools { flex-basis: 100%; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .asistencia-detalle__resumen { display: grid; gap: 1rem; }
 .asistencia-detalle__captura { background: #eff5f3; color: #173c37; }
 .asistencia-detalle__captura-estado { margin: 0; font-weight: 700; }
@@ -595,7 +596,8 @@ a.concept-pagination__item:hover { border-color: #c7d2fe; background: #fff; colo
   .asistencia-detalle__filtros { grid-template-columns: minmax(12rem, 1fr) minmax(11rem, .6fr) auto; }
 }
 @media (min-width: 76rem) {
-  .asistencia-detalle__cabecera { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+  .asistencia-detalle__cabecera { grid-template-columns: minmax(0, 1fr) minmax(16rem, 25rem); }
+  .asistencia-detalle__acciones { justify-content: flex-end; }
 }
 @media print {
   .asistencia-detalle__opciones { display: none; }
