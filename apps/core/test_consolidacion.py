@@ -2,6 +2,8 @@
 from datetime import date
 from decimal import Decimal
 
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
@@ -84,7 +86,7 @@ class ConsolidacionTests(TestCase):
         for i in (0, 2):
             self.assertEqual(self.client.post(reverse('acreditar_obligacion', args=[self.obligaciones[i].pk]), {'monto': 10}).status_code, 404)
             self.assertEqual(self.client.get(reverse('tesoreria_concepto_detalle', args=[self.obligaciones[i].concepto_id])).status_code, 404)
-        response = self.client.post(reverse('acreditar_obligacion', args=[self.obligaciones[1].pk]), {'monto': '25', 'fecha': '2026-01-02', 'referencia': 'CENTRO-1'})
+        response = self.client.post(reverse('acreditar_obligacion', args=[self.obligaciones[1].pk]), {'monto': '25', 'fecha': '2026-01-02', 'referencia': 'CENTRO-1', 'clave_recurso': str(uuid4())})
         self.assertEqual(response.status_code, 302)
         abono = Abono.objects.get()
         self.assertEqual(abono.creado_por, self.responsable)
@@ -188,7 +190,7 @@ class ConsolidacionTests(TestCase):
         obligacion = ObligacionCiudadano.objects.get(concepto=self.territorial, ciudadano=ciudadano)
         self.client.force_login(self.responsable)
         self.assertEqual(obligacion.concepto.manzana_id, self.a.pk)
-        r = self.client.post(reverse('acreditar_obligacion', args=[obligacion.pk]), {'monto': '20', 'fecha': '2026-01-02'})
+        r = self.client.post(reverse('acreditar_obligacion', args=[obligacion.pk]), {'monto': '20', 'fecha': '2026-01-02', 'clave_recurso': str(uuid4())})
         self.assertEqual(r.status_code, 302)
         abono = Abono.objects.get(obligacion=obligacion)
         recibo = self.client.get(reverse('recibo_abono', args=[abono.folio_recibo]))

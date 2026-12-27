@@ -24,7 +24,10 @@ class ResponsabilidadActiva:
             "Eliminar conceptos de este comité con confirmación",
         )
         if self.operacion_comunitaria:
-            return ("Operar el padrón, eventos, asistencias, Tesorería y Agua de la comunidad",)
+            operacion = "Operar el padrón, eventos, asistencias y Agua de la comunidad"
+            if self.rol == "SECRETARIO":
+                return (operacion, "Registrar cobros, gestionar fondos de Delegación y preparar sus cortes")
+            return (operacion, "Consultar Tesorería y revisar los cortes de Delegación")
         if self.tipo == "SECRETARIA":
             return ("Gestionar el ciclo ciudadano de toda la comunidad", "Gestionar eventos y asistencias comunitarias")
         if self.tipo == "GLOBAL":

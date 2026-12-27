@@ -2,7 +2,7 @@
 
 from functools import wraps
 from django.http import Http404
-from django.db.models import F
+from django.db.models import F, Q
 from apps.operacion.autorizacion import manzanas_responsables
 from apps.comites.models import Comite, UsuarioApp
 
@@ -91,9 +91,23 @@ def acceso_financiero_requerido(vista):
     return protegida
 
 
+def es_delegado_operativo(usuario):
+    from apps.core.autorizacion import responsabilidades_activas
+    return any(r.operacion_comunitaria and r.rol == "PRESIDENTE" for r in responsabilidades_activas(usuario))
+
+
+def limitar_cobros(qs, usuario):
+    if es_delegado_operativo(usuario):
+        return qs.none()
+    if getattr(usuario, "is_superuser", False):
+        from apps.core.autorizacion import responsabilidades_activas
+        comites = [r.comite.pk for r in responsabilidades_activas(usuario)
+                   if r.tipo == "COMITE" and r.rol in ("SECRETARIO", "TESORERO")]
+        qs = qs.filter(~Q(concepto__comite__tipo=Comite.Tipos.DELEGACION) |
+                       Q(concepto__comite_id__in=comites))
+    return limitar_finanzas(qs, usuario, "concepto__comite_id", escritura=True)
+
+
 def puede_abonar_obligacion(usuario, obligacion):
     from .models import ObligacionCiudadano
-    return limitar_finanzas(
-        ObligacionCiudadano.objects.filter(pk=obligacion.pk), usuario,
-        "concepto__comite_id", escritura=True,
-    ).exists()
+    return limitar_cobros(ObligacionCiudadano.objects.filter(pk=obligacion.pk), usuario).exists()

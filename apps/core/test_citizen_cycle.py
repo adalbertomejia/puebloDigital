@@ -62,7 +62,7 @@ class CitizenCycleTests(TestCase):
 
     def staff(self, perms=()):
         user = get_user_model().objects.create_user("secretary", password="pw")
-        asignar_cargo(user=user, comite=self.comite, rol="SECRETARIO")
+        asignar_cargo(user=user, comite=self.otro_comite, rol="SECRETARIO")
         user.user_permissions.set(
             Permission.objects.filter(
                 content_type__app_label="core", codename__in=perms

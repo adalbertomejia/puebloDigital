@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from django.core.exceptions import ValidationError
 from apps.comites.test_helpers import asignar_cargo
 from datetime import date
@@ -110,7 +112,7 @@ class AislamientoFinancieroTests(TestCase):
                 self.assertEqual(concepto.obligaciones.count(), Ciudadano.objects.filter(activo=True).count())
                 obligacion = concepto.obligaciones.get(ciudadano=self.ciudadano)
                 self.assertEqual(self.client.post(reverse("acreditar_obligacion", args=[obligacion.pk]), {
-                    "monto": "25", "fecha": "2026-10-29", "notas": "Recibo comunitario",
+                    "monto": "25", "fecha": "2026-10-29", "notas": "Recibo comunitario", "clave_recurso": str(uuid4()),
                 }).status_code, 302)
                 self.assertEqual(obligacion.total_abonado, Decimal("25"))
                 self.assertEqual(obligacion.saldo_pendiente, Decimal("75"))

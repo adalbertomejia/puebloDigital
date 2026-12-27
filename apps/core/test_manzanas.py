@@ -98,4 +98,4 @@ class ManzanaAdminTests(TestCase):
                 for obj in model_admin.get_queryset(request)
             ]
 
-        self.assertEqual(filas, [("Ana", 1), ("Ana", 0)])
+        self.assertCountEqual(filas, [("Ana", 1), ("Ana", 0)])

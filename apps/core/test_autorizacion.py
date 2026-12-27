@@ -225,7 +225,7 @@ class VistaMisResponsabilidadesTests(TestCase):
 
     def test_cargo_sin_capacidades_no_promete_funciones_financieras(self):
         usuario = get_user_model().objects.create_user(username="solo-secretario")
-        comite = Comite.objects.create(nombre="Comité local")
+        comite = Comite.objects.create(nombre="Comité local", tipo=Comite.Tipos.FERIA)
         asignar_cargo(user=usuario, comite=comite, rol="SECRETARIO")
         self.client.force_login(usuario)
         response = self.client.get(reverse("mis_responsabilidades"))

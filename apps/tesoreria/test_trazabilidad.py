@@ -3,6 +3,8 @@ from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
 
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
@@ -17,8 +19,8 @@ class TrazabilidadFinancieraTests(TestCase):
     def setUp(self):
         self.usuario = get_user_model().objects.create_user(username="tesorera-registro")
         self.presidente = get_user_model().objects.create_user(username="presidente-registro")
-        self.comite = Comite.objects.create(nombre="Agua con seguimiento")
-        self.ajeno = Comite.objects.create(nombre="Feria ajena")
+        self.comite = Comite.objects.create(nombre="Agua con seguimiento", tipo=Comite.Tipos.AGUA)
+        self.ajeno = Comite.objects.create(nombre="Feria ajena", tipo=Comite.Tipos.FERIA)
         for usuario, rol in ((self.usuario, "TESORERO"), (self.presidente, "PRESIDENTE")):
             asignar_cargo(user=usuario, comite=self.comite, rol=rol)
         self.ciudadano = Ciudadano.objects.create(nombre="Ana", apellido_paterno="Comunidad")
@@ -62,7 +64,7 @@ class TrazabilidadFinancieraTests(TestCase):
 
     def test_abono_registra_usuario_real_referencia_importe_y_fecha(self):
         url = reverse("acreditar_obligacion", args=[self.obligacion.pk])
-        self.assertEqual(self.client.post(url, {"monto": "25", "fecha": "2026-10-29", "referencia": "REC-001", "notas": "Efectivo", "creado_por": self.presidente.pk}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"monto": "25", "fecha": "2026-10-29", "referencia": "REC-001", "notas": "Efectivo", "creado_por": self.presidente.pk, "clave_recurso": str(uuid4())}).status_code, 302)
         abono = self.obligacion.abonos.get()
         self.assertEqual(abono.creado_por, self.usuario)
         self.assertEqual(abono.referencia, "REC-001")
@@ -82,14 +84,14 @@ class TrazabilidadFinancieraTests(TestCase):
     def test_importe_o_referencia_invalidos_no_crean_movimiento(self):
         for monto, referencia in (("101", "R-1"), ("-1", "R-2"), ("1", "X" * 101)):
             with self.subTest(monto=monto, referencia=referencia):
-                response = self.client.post(reverse("acreditar_obligacion", args=[self.obligacion.pk]), {"monto": monto, "referencia": referencia, "fecha": "2026-10-29"})
+                response = self.client.post(reverse("acreditar_obligacion", args=[self.obligacion.pk]), {"monto": monto, "referencia": referencia, "fecha": "2026-10-29", "clave_recurso": str(uuid4())})
                 self.assertEqual(response.status_code, 200)
                 self.assertFalse(self.obligacion.abonos.exists())
                 self.assertFalse(RegistroFinanciero.objects.exists())
 
     def test_fallo_de_bitacora_revierte_abono_y_estado(self):
         with patch("apps.tesoreria.auditoria.registrar_movimiento", side_effect=RuntimeError("No se pudo registrar")):
-            response = self.client.post(reverse("acreditar_obligacion", args=[self.obligacion.pk]), {"monto": "100", "fecha": "2026-10-29"})
+            response = self.client.post(reverse("acreditar_obligacion", args=[self.obligacion.pk]), {"monto": "100", "fecha": "2026-10-29", "clave_recurso": str(uuid4())})
         self.assertEqual(response.status_code, 200)
         self.obligacion.refresh_from_db()
         self.assertEqual(self.obligacion.estado, "PENDIENTE")

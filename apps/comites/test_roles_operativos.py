@@ -3,6 +3,8 @@ import json
 from datetime import date
 from decimal import Decimal
 
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
@@ -297,7 +299,7 @@ class RolesOperativosTests(TestCase):
             self.assertEqual(
                 self.client.post(
                     reverse("acreditar_obligacion", args=[self.obligacion.pk]),
-                    {"monto": "5", "fecha": timezone.localdate().isoformat()},
+                    {"monto": "5", "fecha": timezone.localdate().isoformat(), "clave_recurso": str(uuid4())},
                 ).status_code,
                 302,
             )
@@ -493,7 +495,7 @@ class RolesOperativosTests(TestCase):
             <= codes
         )
 
-    def test_admin_solo_ofrece_los_tres_roles_vigentes_para_altas(self):
+    def test_admin_ofrece_roles_vigentes_incluido_secretario(self):
         administrador = get_user_model().objects.create_superuser(
             "admin-roles", "admin@example.com", "pw"
         )
@@ -501,4 +503,4 @@ class RolesOperativosTests(TestCase):
         response = self.client.get(reverse("admin:comites_usuarioapp_add"))
         self.assertEqual(response.status_code, 200)
         choices = dict(response.context["adminform"].form.fields["rol"].choices)
-        self.assertEqual(set(choices), {"", "PRESIDENTE", "TESORERO", "LECTURA"})
+        self.assertEqual(set(choices), {"", "PRESIDENTE", "TESORERO", "LECTURA", "SECRETARIO"})

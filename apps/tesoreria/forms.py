@@ -87,8 +87,8 @@ class ConceptoTesoreriaForm(DashboardFormMixin, forms.ModelForm):
 
 class AbonoForm(DashboardFormMixin, forms.ModelForm):
     fondo_recurso = forms.ModelChoiceField(queryset=None, required=False, label="Fondo que recibe el cobro (opcional)", help_text="Solo selecciona un fondo si este dinero no estaba incluido en su apertura. Los cobros sin fondo siguen formando parte de la recaudación.")
-    medio_recurso = forms.ChoiceField(required=False, choices=[("", "Sin atribuir a un fondo"), ("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia")], label="Medio de cobro para el fondo")
-    clave_recurso = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    medio_recurso = forms.ChoiceField(required=False, choices=[("", "Sin atribuir a un fondo"), ("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia")], label="Medio de pago")
+    clave_recurso = forms.UUIDField(widget=forms.HiddenInput, error_messages={"required": "Vuelve a abrir el formulario para registrar este pago."})
 
     class Meta:
         model = Abono
@@ -100,13 +100,24 @@ class AbonoForm(DashboardFormMixin, forms.ModelForm):
         self.obligacion = obligacion
         self.usuario = usuario
         super().__init__(*args, **kwargs)
-        from .balance_autorizacion import fondos_visibles, puede_gestionar_fondo
+        from .balance_autorizacion import fondos_visibles, puede_gestionar_fondo, requiere_fondo_delegacion
         from .models import FondoRecurso
         import uuid
         self.fields["fondo_recurso"].queryset = FondoRecurso.objects.none()
         if usuario is not None and obligacion is not None:
             ids = [f.pk for f in fondos_visibles(usuario).filter(activo=True, comite_id=obligacion.concepto.comite_id) if puede_gestionar_fondo(usuario, f) and (not f.manzana_id or (obligacion.concepto.alcance == "MANZANA" and obligacion.concepto.manzana_id == f.manzana_id))]
-            self.fields["fondo_recurso"].queryset = FondoRecurso.objects.filter(pk__in=ids)
+            campo_fondo = self.fields["fondo_recurso"]
+            campo_fondo.queryset = FondoRecurso.objects.filter(pk__in=ids)
+            if requiere_fondo_delegacion(usuario, obligacion):
+                campo_fondo.label = "Fondo de Delegación"
+                campo_fondo.required = True
+                self.fields["medio_recurso"].required = True
+                campo_fondo.help_text = "Selecciona el apartado que recibe el pago."
+                if len(ids) == 1:
+                    campo_fondo.initial = ids[0]
+                if not ids:
+                    campo_fondo.help_text = "Abre un fondo de Delegación antes de registrar el pago."
+                self.fields["medio_recurso"].choices = [("", "Selecciona el medio"), ("EFECTIVO", "Efectivo"), ("TRANSFERENCIA", "Transferencia")]
         self.fields["clave_recurso"].initial = uuid.uuid4
         self._apply_dashboard_widgets()
         if not self.is_bound:
@@ -116,10 +127,10 @@ class AbonoForm(DashboardFormMixin, forms.ModelForm):
 
     def clean(self):
         data = super().clean()
-        if bool(data.get("fondo_recurso")) != bool(data.get("medio_recurso")):
+        if not self.errors and bool(data.get("fondo_recurso")) != bool(data.get("medio_recurso")):
             raise ValidationError("Selecciona conjuntamente el fondo y su medio, o deja ambos vacíos.")
-        if data.get("fondo_recurso") and not data.get("clave_recurso"):
-            raise ValidationError("El formulario de cobro caducó. Vuelve a abrirlo.")
+        if data.get("medio_recurso") == "TRANSFERENCIA" and not data.get("referencia"):
+            self.add_error("referencia", "Indica la referencia de la transferencia recibida.")
         return data
 
     def clean_monto(self):
@@ -129,10 +140,12 @@ class AbonoForm(DashboardFormMixin, forms.ModelForm):
         reintento = False
         if self.usuario is not None and self.data.get("clave_recurso"):
             import uuid
-            from .models import MovimientoRecurso
             try:
                 clave = uuid.UUID(str(self.data["clave_recurso"]))
-                reintento = MovimientoRecurso.objects.filter(clave_operacion=clave, registrado_por=self.usuario, abono__obligacion=self.obligacion, abono__monto=monto).exists()
+                anterior = Abono.de_operacion(clave)
+                reintento = anterior is not None and (
+                    anterior.creado_por_id, anterior.obligacion_id, anterior.monto
+                ) == (self.usuario.pk, self.obligacion.pk, monto)
             except (ValueError, TypeError, AttributeError):
                 pass
         if self.obligacion and monto > self.obligacion.saldo_pendiente and not reintento:

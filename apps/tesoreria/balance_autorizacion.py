@@ -3,7 +3,7 @@ from django.db.models import Q
 from django.http import Http404
 from apps.comites.models import Comite
 from apps.core.autorizacion import responsabilidades_activas, es_secretaria_central
-from .autorizacion import limitar_finanzas, tiene_acceso_financiero
+from .autorizacion import es_delegado_operativo, limitar_finanzas, tiene_acceso_financiero
 
 
 def permiso_explicito(user, codigo):
@@ -33,6 +33,10 @@ def comites_de_fondos_secretaria(user):
     ):
         return comites
     return comites.filter(pk=delegacion_de_secretaria(user))
+
+
+def requiere_fondo_delegacion(user, obligacion):
+    return delegacion_de_secretaria(user) == obligacion.concepto.comite_id
 
 
 def delegaciones(user):
@@ -82,7 +86,7 @@ def fondos_visibles(user):
 
 
 def puede_gestionar_fondo(user, fondo):
-    if not fondo.activo or not fondos_visibles(user).filter(pk=fondo.pk).exists():
+    if es_delegado_operativo(user) or not fondo.activo or not fondos_visibles(user).filter(pk=fondo.pk).exists():
         return False
     if comites_de_fondos_secretaria(user).filter(pk=fondo.comite_id).exists():
         return True
@@ -107,7 +111,7 @@ def exigir_balance(user):
 
 
 def puede_abrir_fondo(user, comite, manzana=None):
-    if not getattr(user, "is_authenticated", False) or not user.is_active or not comite.activo or (manzana and not manzana.activa):
+    if es_delegado_operativo(user) or not getattr(user, "is_authenticated", False) or not user.is_active or not comite.activo or (manzana and not manzana.activa):
         return False
     if comites_de_fondos_secretaria(user).filter(pk=comite.pk).exists():
         return True

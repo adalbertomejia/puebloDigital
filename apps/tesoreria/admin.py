@@ -1,10 +1,12 @@
 from django.contrib import admin
 from django.db import transaction
+from apps.comites.models import Comite
 from apps.core.admin_seguridad import AdministracionGlobal
 from apps.operacion.alcance import manzanas_disponibles_para_instancia
 
 from .models import Abono, ConceptoTesoreria, Cooperacion, ObligacionCiudadano, Pago, RegistroFinanciero
 from .auditoria import registrar_movimiento
+from .autorizacion import es_delegado_operativo
 
 
 class AutorFinancieroAdmin:
@@ -50,6 +52,14 @@ class AbonoInline(AdministracionGlobal, admin.TabularInline):
     extra = 0
     readonly_fields = ("creado_por", "created_at", "updated_at")
 
+    def has_add_permission(self, request, obj=None):
+        return (
+            obj is not None
+            and obj.concepto.comite.tipo != Comite.Tipos.DELEGACION
+            and not es_delegado_operativo(request.user)
+            and super().has_add_permission(request, obj)
+        )
+
 
 @admin.register(ConceptoTesoreria)
 class ConceptoTesoreriaAdmin(AutorFinancieroAdmin, AdministracionGlobal, admin.ModelAdmin):
@@ -82,6 +92,16 @@ class AbonoAdmin(AutorFinancieroAdmin, AdministracionGlobal, admin.ModelAdmin):
     list_filter = ("fecha",)
     search_fields = ("obligacion__ciudadano__nombre", "obligacion__ciudadano__apellido_paterno", "obligacion__concepto__concepto")
     autocomplete_fields = ("obligacion",)
+
+    def has_add_permission(self, request):
+        return not es_delegado_operativo(request.user) and super().has_add_permission(request)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if obj is None and "obligacion" in form.base_fields:
+            campo = form.base_fields["obligacion"]
+            campo.queryset = campo.queryset.exclude(concepto__comite__tipo=Comite.Tipos.DELEGACION)
+        return form
 
 
 @admin.register(Pago)

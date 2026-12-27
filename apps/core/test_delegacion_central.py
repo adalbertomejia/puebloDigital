@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -89,11 +91,13 @@ class DelegacionCentralTests(TestCase):
                 self.assertEqual(self.registro.estatus, estatus)
 
                 abono = self.client.post(reverse("acreditar_obligacion", args=[self.obligacion.pk]), {
-                    "monto": "10", "fecha": "2026-10-03", "notas": "Abono de prueba",
+                    "monto": "10", "fecha": "2026-10-03", "notas": "Abono de prueba", "clave_recurso": str(uuid4()),
                 })
-                self.assertEqual(abono.status_code, 302)
-                self.obligacion.refresh_from_db()
-                self.assertTrue(self.obligacion.abonos.filter(creado_por=cargo.user, monto=Decimal("10")).exists())
+                self.assertEqual(abono.status_code, 302 if rol == UsuarioApp.Roles.SECRETARIO else 404)
+                self.assertEqual(
+                    self.obligacion.abonos.filter(creado_por=cargo.user, monto=Decimal("10")).exists(),
+                    rol == UsuarioApp.Roles.SECRETARIO,
+                )
 
     def test_secretaria_consulta_balance_y_presidente_conserva_su_ambito(self):
         self.asignar(UsuarioApp.Roles.SECRETARIO, self.delegacion)

@@ -47,7 +47,7 @@ from apps.tesoreria.queries import (
 )
 from apps.tesoreria.forms import BuscarAportacionesForm
 from apps.tesoreria.autorizacion import (
-    acceso_financiero_requerido, comites_financieros, limitar_finanzas, tiene_acceso_financiero, puede_operar_finanzas,
+    acceso_financiero_requerido, comites_financieros, limitar_finanzas, tiene_acceso_financiero, puede_operar_finanzas, es_delegado_operativo, limitar_cobros,
 )
 
 
@@ -488,7 +488,7 @@ def dashboard_operativo(request):
 
     context.update({
         "puede_registrar_ciudadano": _puede_guardar_ciudadano(usuario, "add"),
-        "puede_registrar_abono": puede_operar_finanzas(usuario),
+        "puede_registrar_abono": puede_operar_finanzas(usuario) and not es_delegado_operativo(usuario),
         "metricas": {
             "total_ciudadanos": Ciudadano.objects.visibles_para(usuario).count(),
             "ciudadanos_activos": Ciudadano.objects.visibles_para(usuario).filter(activo=True).count(),
@@ -1661,6 +1661,7 @@ def tesoreria_operativa(request):
         "anios": limitar_finanzas(ConceptoTesoreria.objects.all(), request.user).dates("fecha", "year", order="DESC"),
         "comites": comites_financieros(request.user), "manzanas": Manzana.objects.order_by("nombre"),
         "can_modify": _can_modify_tesoreria(request.user),
+        "can_abonar": puede_operar_finanzas(request.user) and not es_delegado_operativo(request.user),
         "hay_conceptos": limitar_finanzas(ConceptoTesoreria.objects.all(), request.user).exists(),
         "export_querystring": export_params.urlencode(),
         "manzana_activa": Manzana.objects.filter(pk=filtros["manzana"]).first() if filtros["manzana"].isdigit() else None,
@@ -2253,7 +2254,7 @@ def tesoreria_concepto_detalle(request, pk):
         "concepto": concepto, "obligaciones": page.object_list, "page_obj": page, "filtros": filtros,
         "metricas": metricas, "manzanas": Manzana.objects.order_by("nombre"), "sexos": Ciudadano.Sexos.choices,
         "motivos_alta": Ciudadano.MotivosAlta.choices, "can_modify": _can_modify_tesoreria(request.user, concepto),
-        "can_abonar": puede_operar_finanzas(request.user),
+        "can_abonar": puede_operar_finanzas(request.user) and not es_delegado_operativo(request.user),
         "export_querystring": export_params.urlencode(), "current_querystring": export_params.urlencode(),
     })
 
@@ -2288,7 +2289,7 @@ def exportar_obligaciones_tesoreria_csv(request, pk):
 @login_required
 @acceso_financiero_requerido
 def acreditar_obligacion(request, pk):
-    obligacion = get_object_or_404(limitar_finanzas(ObligacionCiudadano.objects.all(), request.user, "concepto__comite_id", escritura=True).select_related("ciudadano", "concepto"), pk=pk)
+    obligacion = get_object_or_404(limitar_cobros(ObligacionCiudadano.objects.all(), request.user).select_related("ciudadano", "concepto"), pk=pk)
     if not puede_operar_finanzas(request.user):
         raise Http404
     concepto_url = reverse("tesoreria_concepto_detalle", args=[obligacion.concepto_id])
@@ -2304,7 +2305,11 @@ def acreditar_obligacion(request, pk):
         if form.is_valid():
             try:
                 abono = obligacion.acreditar(form.cleaned_data["monto"], form.cleaned_data["fecha"], form.cleaned_data["notas"], usuario=request.user, referencia=form.cleaned_data["referencia"], fondo=form.cleaned_data.get("fondo_recurso"), medio=form.cleaned_data.get("medio_recurso"), clave_operacion=form.cleaned_data.get("clave_recurso"))
-                messages.success(request, format_html('Se registró correctamente el abono. <a href="{}" target="_blank" rel="noopener">Imprimir recibo {}</a>', reverse("recibo_abono", args=[abono.folio_recibo]), abono.folio_recibo))
+                saldo = obligacion.saldo_pendiente
+                messages.success(request, format_html(
+                    'Abono registrado. Saldo pendiente: ${}. <a href="{}" target="_blank" rel="noopener">Imprimir recibo {}</a>',
+                    f"{saldo:.2f}", reverse("recibo_abono", args=[abono.folio_recibo]), abono.folio_recibo,
+                ))
                 return redirect(siguiente)
             except Exception as exc:
                 form.add_error(None, exc)
@@ -2371,7 +2376,7 @@ def crear_cuota_mensual_agua(request):
 @login_required
 @acceso_financiero_requerido
 def seleccionar_obligacion(request):
-    if not puede_operar_finanzas(request.user):
+    if es_delegado_operativo(request.user) or not puede_operar_finanzas(request.user):
         raise Http404
     from apps.tesoreria.forms import SeleccionarObligacionForm
     from apps.tesoreria.selectores import obligaciones_pendientes
@@ -2396,7 +2401,7 @@ def recibo_abono(request, folio=None):
     if not coincidencia or not 0 < int(coincidencia[1]) <= 2**63 - 1:
         return render(request, "dashboard/buscar_recibo.html", {"folio": folio, "error": "No se encontró el recibo."}, status=404)
     abonos = limitar_finanzas(Abono.objects.all(), request.user, "obligacion__concepto__comite_id")
-    abono = get_object_or_404(abonos.select_related("obligacion__ciudadano__manzana", "obligacion__concepto__comite", "creado_por"), pk=int(coincidencia[1]))
+    abono = get_object_or_404(abonos.select_related("obligacion__ciudadano__manzana", "obligacion__concepto__comite", "creado_por", "movimiento_recurso__fondo"), pk=int(coincidencia[1]))
     origen = request.GET.get("return_to", "")
     expediente_url = reverse("perfil_ciudadano", args=[abono.obligacion.ciudadano_id])
     if not (

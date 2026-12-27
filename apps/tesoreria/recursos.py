@@ -125,6 +125,7 @@ def registrar_cobro(*, usuario, fondo, abono, medio, clave_operacion):
 def manifiesto_corte(fondo):
     anterior = fondo.cortes.filter(estado="CONFIRMADO").order_by("-hasta").first()
     desde = anterior.hasta if anterior else fondo.created_at
+    devuelto = fondo.cortes.filter(estado="DEVUELTO", hasta__gte=desde).first()
     movimientos = list(fondo.movimientos.filter(created_at__gte=desde).order_by("created_at", "pk"))
     inicial = Decimal(anterior.manifiesto["contado"]) if anterior else fondo.inicial_efectivo
     inicial_transfer = Decimal(anterior.manifiesto["cierre_transferencia"]) if anterior else fondo.inicial_transferencia
@@ -136,6 +137,8 @@ def manifiesto_corte(fondo):
         detalle.append({"id":str(m.pk), "tipo":m.tipo, "medio":m.medio, "monto":str(m.monto), "fecha":m.fecha.isoformat(), "captura":m.created_at.isoformat(), "categoria":m.categoria_salida})
     data = {"metodologia":"custodia-v1", "fondo":fondo.nombre, "fondo_id":fondo.pk, "comite":fondo.comite.nombre, "comite_id":fondo.comite_id, "manzana":str(fondo.manzana) if fondo.manzana_id else "Comité completo", "desde":desde.isoformat(), "anterior":str(anterior.pk) if anterior else None,
             "inicial_efectivo":format(inicial,".2f"), "inicial_transferencia":format(inicial_transfer,".2f"), "cobros_efectivo":str(entradas["EFECTIVO"]), "cobros_transferencia":str(entradas["TRANSFERENCIA"]), "salidas_efectivo":str(salidas["EFECTIVO"]), "salidas_transferencia":str(salidas["TRANSFERENCIA"]), "esperado":str(inicial+entradas["EFECTIVO"]-salidas["EFECTIVO"]), "cierre_transferencia":str(inicial_transfer+entradas["TRANSFERENCIA"]-salidas["TRANSFERENCIA"]), "movimientos":detalle}
+    if devuelto:
+        data["rectifica"] = str(devuelto.pk)
     return data
 
 
@@ -169,8 +172,8 @@ def enviar_corte(*, usuario, fondo, contado, aclaracion, evidencia_conteo, clave
         raise ValidationError("Se registraron movimientos o cambió el cierre anterior. Actualiza y vuelve a contar antes de enviar.")
     esperado = Decimal(data["esperado"])
     diferencia = contado-esperado
-    if diferencia and not aclaracion.strip():
-        raise ValidationError("Explica la aclaración de diferencia antes de enviar a revisión.")
+    if (diferencia or data.get("rectifica")) and not aclaracion.strip():
+        raise ValidationError("Describe la diferencia o lo que verificaste en el reconteo antes de enviar.")
     if not evidencia_conteo.strip():
         raise ValidationError("Indica la evidencia del conteo.")
     data.update(contado=str(contado), diferencia=str(diferencia))

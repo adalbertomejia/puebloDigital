@@ -9,7 +9,7 @@ from django.db.models.deletion import ProtectedError
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
-from apps.comites.models import Comite, PerfilAcceso
+from apps.comites.models import Comite, PerfilAcceso, UsuarioApp
 from apps.comites.test_helpers import asignar_cargo
 from apps.core.models import Ciudadano, Manzana
 from .models import ConceptoTesoreria, ObligacionCiudadano, Abono, FondoRecurso, MovimientoRecurso, CorteRecurso, EventoCorteRecurso
@@ -250,15 +250,19 @@ class BalanceRecursosTests(TestCase):
 
         recursos.revisar_corte(usuario=self.pres, corte=corte, accion="DEVOLVER", motivo="Recontar")
         fondo = self.get(self.teso, "fondo_recurso_detalle", self.fondo.pk)
-        self.assertContains(fondo, "Preparar corte para revisión")
+        self.assertContains(fondo, "Ver corte devuelto")
 
     def test_diferencia_solicitud_aclaracion_nuevo_envio_sin_editar_original(self):
         with self.assertRaises(ValidationError):self.enviar(contado=490)
         c=self.enviar(contado=490,aclaracion="Faltante por revisar")
         with self.assertRaises(ValidationError):recursos.revisar_corte(usuario=self.pres,corte=c,accion="CONFIRMAR",motivo="Visto")
         recursos.revisar_corte(usuario=self.pres,corte=c,accion="DEVOLVER",motivo="Recontar efectivo")
-        nuevo=self.enviar()
-        self.assertNotEqual(c.pk,nuevo.pk)
+        self.assertContains(self.get(self.teso, "corte_recurso_detalle", c.pk), "Rectificar conteo")
+        nuevo = self.enviar(aclaracion="Se encontraron diez pesos en la caja al recontar.")
+        self.assertEqual(nuevo.manifiesto["rectifica"], str(c.pk))
+        self.assertContains(self.get(self.pres, "corte_recurso_detalle", nuevo.pk), c.pk)
+        self.assertContains(self.get(self.teso, "corte_recurso_detalle", c.pk), nuevo.pk)
+        self.assertNotEqual(c.pk, nuevo.pk)
         c.refresh_from_db()
         self.assertEqual(c.contado,490)
         self.assertEqual(c.estado,"DEVUELTO")
@@ -322,6 +326,66 @@ class BalanceRecursosTests(TestCase):
         c=self.enviar()
         c.esperado=1
         with self.assertRaises(ValidationError):c.save()
+
+    def test_piloto_secretaria_cobra_y_delegado_confirma(self):
+        secretaria = self.cuenta("secretaria-piloto", "SECRETARIO")
+        tecnico = get_user_model().objects.create_superuser("admin-piloto")
+        secretario_ajeno = self.cuenta("secretario-ajeno-piloto", "SECRETARIO", self.b)
+        inactiva = self.cuenta("secretaria-inactiva-piloto", "SECRETARIO")
+        UsuarioApp.objects.filter(user=inactiva, comite=self.a).update(activo=False)
+        cobro = reverse("acreditar_obligacion", args=[self.o.pk])
+        preparar = reverse("preparar_corte_recurso", args=[self.fondo.pk])
+        salida = reverse("fondo_recurso_salida", args=[self.fondo.pk])
+        datos = {"monto": "20", "fecha": str(self.hoy), "clave_recurso": str(uuid.uuid4())}
+
+        self.client.force_login(secretaria)
+        self.assertEqual(self.client.post(cobro, datos).status_code, 200)
+        self.assertFalse(self.o.abonos.exists())
+        efectivo = dict(datos, fondo_recurso=self.fondo.pk, medio_recurso="EFECTIVO")
+        self.assertEqual(self.client.post(cobro, efectivo).status_code, 302)
+        self.assertEqual(self.client.post(cobro, efectivo).status_code, 302)
+        transferencia = dict(efectivo, clave_recurso=str(uuid.uuid4()), medio_recurso="TRANSFERENCIA", referencia="TR-001")
+        self.assertEqual(self.client.post(cobro, transferencia).status_code, 302)
+        self.assertEqual(self.o.abonos.count(), 2)
+        abono_transferencia = self.o.abonos.get(referencia="TR-001")
+        recibo = self.client.get(reverse("recibo_abono", args=[abono_transferencia.folio_recibo]))
+        self.assertContains(recibo, self.fondo.nombre)
+        self.assertContains(recibo, "Transferencia")
+        self.salida(usuario=secretaria)
+        self.assertEqual(recursos.resumen_fondo(self.fondo)["efectivo"], 470)
+        detalle = self.client.get(reverse("fondo_recurso_detalle", args=[self.fondo.pk]))
+        self.assertContains(detalle, "Saldo total registrado")
+        self.assertEqual(detalle.context["saldo"]["total"], 690)
+
+        corte = self.enviar(usuario=secretaria)
+        self.assertEqual(corte.manifiesto["cierre_transferencia"], "220.00")
+        revisar = reverse("corte_recurso_revisar", args=[corte.pk])
+        for cuenta in (secretaria, tecnico, secretario_ajeno, inactiva):
+            self.client.force_login(cuenta)
+            self.assertEqual(self.client.post(revisar, {"accion": "CONFIRMAR", "motivo": "Cotejado"}).status_code, 404)
+        for cuenta in (self.pres, tecnico, secretario_ajeno, inactiva):
+            self.client.force_login(cuenta)
+            for url in (cobro, preparar, salida):
+                self.assertEqual(self.client.post(url, datos).status_code, 404)
+
+        self.client.force_login(self.pres)
+        self.assertEqual(self.client.post(revisar, {"accion": "CONFIRMAR", "motivo": "Conteo cotejado"}).status_code, 302)
+        corte.refresh_from_db()
+        self.assertEqual(corte.estado, "CONFIRMADO")
+
+    def test_post_sin_fondo_repite_folio_y_distingue_pagos_iguales(self):
+        self.client.force_login(self.teso)
+        url = reverse("acreditar_obligacion", args=[self.o.pk])
+        datos = {"monto": "50", "fecha": str(self.hoy), "referencia": "Efectivo", "clave_recurso": str(uuid.uuid4())}
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        self.assertEqual(self.client.post(url, datos).status_code, 302)
+        primero = self.o.abonos.get()
+        otros_datos = dict(datos, clave_recurso=str(uuid.uuid4()))
+        self.assertEqual(self.client.post(url, otros_datos).status_code, 302)
+        self.assertEqual(self.client.post(url, otros_datos).status_code, 302)
+        segundo = self.o.abonos.exclude(pk=primero.pk).get()
+        self.assertNotEqual(primero.folio_recibo, segundo.folio_recibo)
+        self.assertFalse(self.fondo.movimientos.exists())
 
     def test_post_abono_fondo_incluye_medios_y_reintento(self):
         self.client.force_login(self.teso)

@@ -153,12 +153,12 @@ def fondo_crear(request):
 def fondo_detalle(request, pk):
     fondo = get_object_or_404(fondos_visibles(request.user), pk=pk)
     page=Paginator(fondo.movimientos.select_related("registrado_por").all(),25).get_page(request.GET.get("page"))
-    corte_en_revision = fondo.cortes.filter(estado=CorteRecurso.Estados.EN_REVISION).first()
+    ultimo_corte = fondo.cortes.first()
     return render(request, "dashboard/balance/fondo_detalle.html", {
         "fondo": fondo, "saldo": recursos.resumen_fondo(fondo), "page": page,
         "gestionar": puede_gestionar_fondo(request.user, fondo),
         "preparar": puede_preparar_corte(request.user, fondo),
-        "corte_en_revision": corte_en_revision,
+        "ultimo_corte": ultimo_corte,
     })
 
 
@@ -202,7 +202,10 @@ def preparar_corte(request, pk):
         else:
             messages.success(request,"Corte enviado a revisión. Ya se puede consultar e imprimir en modo lectura.")
             return redirect("corte_recurso_detalle",corte.pk)
-    return render(request,"dashboard/balance/corte_preparar.html",{"form":form,"fondo":fondo,"resumen":recursos.manifiesto_corte(fondo)})
+    resumen = recursos.manifiesto_corte(fondo)
+    return render(request, "dashboard/balance/corte_preparar.html", {
+        "form": form, "fondo": fondo, "resumen": resumen,
+    })
 
 
 @login_required
@@ -220,7 +223,15 @@ def corte_detalle(request, pk):
     form = RevisionCorteForm()
     if corte.diferencia:
         form.fields["accion"].choices = [("DEVOLVER", "Solicitar aclaración")]
+    rectificacion = corte.fondo.cortes.filter(manifiesto__rectifica=str(corte.pk)).first()
+    puede_rectificar = (
+        corte.estado == CorteRecurso.Estados.DEVUELTO
+        and puede_preparar_corte(request.user, corte.fondo)
+        and corte.fondo.cortes.values_list("pk", flat=True).first() == corte.pk
+    )
     return render(request, "dashboard/balance/corte_detalle.html", {
+        "rectificacion": rectificacion,
+        "puede_rectificar": puede_rectificar,
         "corte": corte,
         "revision": puede_revisar_corte(request.user, corte) and corte.estado == CorteRecurso.Estados.EN_REVISION,
         "form": form,

@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models, transaction
+from django.db import IntegrityError, models, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -214,25 +214,35 @@ class ObligacionCiudadano(TimeStampedModel):
     def acreditar(self, monto, fecha=None, notas="", *, usuario=None, referencia="", fondo=None, medio=None, clave_operacion=None):
         monto = Decimal(str(monto))
         with transaction.atomic():
+            from .autorizacion import puede_abonar_obligacion
+            from .balance_autorizacion import puede_gestionar_fondo, requiere_fondo_delegacion
+
             if fondo is not None:
-                from .balance_autorizacion import puede_gestionar_fondo
-                from .autorizacion import puede_abonar_obligacion
                 fondo = FondoRecurso.objects.select_for_update().get(pk=fondo.pk)
-                if usuario is None or not puede_gestionar_fondo(usuario, fondo) or not puede_abonar_obligacion(usuario, self):
+                if usuario is None or not puede_gestionar_fondo(usuario, fondo):
                     raise ValidationError("No tienes autorización para recibir este abono en el fondo.")
                 if clave_operacion is None:
                     raise ValidationError("Falta la referencia única de la operación.")
-                anterior = MovimientoRecurso.objects.select_related("abono").filter(clave_operacion=clave_operacion).first()
-                if anterior:
-                    a = anterior.abono
-                    if not a or anterior.fondo_id != fondo.pk or anterior.medio != medio or anterior.registrado_por_id != usuario.pk or a.obligacion_id != self.pk or a.monto != monto or a.fecha != (fecha or timezone.localdate()) or a.referencia != referencia or a.notas != notas:
-                        raise ValidationError("La operación ya corresponde a otro cobro o a otros datos.")
-                    return a
             obligacion = ObligacionCiudadano.objects.select_for_update().get(pk=self.pk)
-            if usuario is not None:
-                from .autorizacion import puede_abonar_obligacion
-                if not puede_abonar_obligacion(usuario, obligacion):
-                    raise ValidationError("No tienes autorización para abonar esta obligación.")
+            if usuario is not None and not puede_abonar_obligacion(usuario, obligacion):
+                raise ValidationError("No tienes autorización para abonar esta obligación.")
+
+            fecha = fecha or timezone.localdate()
+            if clave_operacion is not None:
+                anterior = Abono.de_operacion(clave_operacion)
+                if anterior is not None:
+                    movimiento = MovimientoRecurso.objects.filter(abono=anterior).first()
+                    datos = (self.pk, monto, fecha, referencia, notas, usuario.pk if usuario else None)
+                    registrados = (anterior.obligacion_id, anterior.monto, anterior.fecha,
+                                    anterior.referencia, anterior.notas, anterior.creado_por_id)
+                    destino = (fondo.pk, medio) if fondo is not None else None
+                    destino_anterior = (movimiento.fondo_id, movimiento.medio) if movimiento else None
+                    if datos != registrados or destino != destino_anterior:
+                        raise ValidationError("La operación ya corresponde a otro cobro o a otros datos.")
+                    self.refresh_from_db()
+                    return anterior
+            if usuario is not None and fondo is None and requiere_fondo_delegacion(usuario, obligacion):
+                raise ValidationError("Selecciona el fondo de Delegación que recibe el pago.")
             if obligacion.estado == self.Estados.CANCELADO:
                 raise ValidationError("No se pueden registrar abonos sobre una obligación cancelada.")
             if obligacion.estado == self.Estados.PAGADO:
@@ -242,7 +252,16 @@ class ObligacionCiudadano(TimeStampedModel):
             saldo = obligacion.saldo_pendiente
             if monto > saldo:
                 raise ValidationError(f"El abono no puede superar el saldo pendiente de ${saldo:.2f}.")
-            abono = Abono.objects.create(obligacion=obligacion, monto=monto, fecha=fecha or timezone.localdate(), notas=notas, creado_por=usuario, referencia=referencia)
+            try:
+                with transaction.atomic():
+                    abono = Abono.objects.create(
+                        obligacion=obligacion, monto=monto, fecha=fecha, notas=notas,
+                        creado_por=usuario, referencia=referencia, clave_operacion=clave_operacion,
+                    )
+            except IntegrityError:
+                if clave_operacion and Abono.de_operacion(clave_operacion):
+                    raise ValidationError("La operación ya corresponde a otro cobro.")
+                raise
             if fondo is not None:
                 from .recursos import registrar_cobro
                 registrar_cobro(usuario=usuario, fondo=fondo, abono=abono, medio=medio, clave_operacion=clave_operacion)
@@ -258,6 +277,8 @@ class ObligacionCiudadano(TimeStampedModel):
 
 
 class Abono(TimeStampedModel):
+    clave_operacion = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+
     creado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name="abono_creados", verbose_name="Registrado por", editable=False,
@@ -272,6 +293,15 @@ class Abono(TimeStampedModel):
         verbose_name = "Abono"
         verbose_name_plural = "Abonos"
         ordering = ["-fecha", "-created_at"]
+
+    @classmethod
+    def de_operacion(cls, clave):
+        abono = cls.objects.filter(clave_operacion=clave).first()
+        if abono is not None:
+            return abono
+        # Los cobros anteriores guardaban la clave únicamente en el movimiento.
+        movimiento = MovimientoRecurso.objects.select_related("abono").filter(clave_operacion=clave).first()
+        return movimiento.abono if movimiento else None
 
     @property
     def folio_recibo(self):

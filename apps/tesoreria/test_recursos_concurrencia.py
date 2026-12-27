@@ -27,7 +27,7 @@ class RecursosConcurrenciaTests(TransactionTestCase):
         concepto=ConceptoTesoreria.objects.create(comite=self.comite,concepto="Cuota concurrente",naturaleza="PAGO",monto_individual=100,fecha=self.hoy)
         self.o=ObligacionCiudadano.objects.create(concepto=concepto,ciudadano=c,monto_asignado=100)
 
-    def paralelo(self,accion):
+    def paralelo(self, accion, esperados=("registrado", "rechazado")):
         barrera=Barrier(2)
         def trabajo():
             close_old_connections()
@@ -36,15 +36,14 @@ class RecursosConcurrenciaTests(TransactionTestCase):
                 f=FondoRecurso.objects.get(pk=self.fondo.pk)
                 barrera.wait(timeout=15)
                 try:
-                    accion(u,f)
-                    return "registrado"
+                    return accion(u, f) or "registrado"
                 except ValidationError:
                     return "rechazado"
             finally:
                 connections.close_all()
         with ThreadPoolExecutor(max_workers=2) as pool:
             resultados=list(pool.map(lambda _:trabajo(),range(2)))
-        self.assertCountEqual(resultados,["registrado","rechazado"])
+        self.assertCountEqual(resultados, esperados)
 
     def test_dos_salidas_no_pueden_gastar_el_mismo_saldo(self):
         def accion(u,f):
@@ -67,3 +66,13 @@ class RecursosConcurrenciaTests(TransactionTestCase):
             recursos.enviar_corte(usuario=u,fondo=f,contado=500,aclaracion="",evidencia_conteo="Acta",clave_operacion=uuid.uuid4(),version=version)
         self.paralelo(accion)
         self.assertEqual(CorteRecurso.objects.count(),1)
+
+    def test_reintentos_simultaneos_sin_fondo_recuperan_el_mismo_abono(self):
+        clave = uuid.uuid4()
+
+        def accion(usuario, fondo):
+            obligacion = ObligacionCiudadano.objects.get(pk=self.o.pk)
+            return obligacion.acreditar(100, usuario=usuario, clave_operacion=clave).clave_operacion
+
+        self.paralelo(accion, esperados=(clave, clave))
+        self.assertEqual(Abono.objects.count(), 1)

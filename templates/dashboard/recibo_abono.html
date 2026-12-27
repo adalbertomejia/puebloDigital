@@ -25,6 +25,10 @@
       <dt>Manzana</dt><dd>{{ obligacion.ciudadano.manzana|default:'Sin asignar' }}</dd>
       <dt>Concepto</dt><dd>{{ obligacion.concepto.concepto }}</dd>
       <dt>Tipo</dt><dd>{{ obligacion.concepto.get_naturaleza_display }}</dd>
+      {% with movimiento=abono.movimiento_recurso %}
+        <dt>Fondo</dt><dd>{% if movimiento %}{{ movimiento.fondo.nombre }}{% else %}Sin fondo asociado{% endif %}</dd>
+        {% if movimiento %}<dt>Medio de pago</dt><dd>{{ movimiento.get_medio_display }}</dd>{% endif %}
+      {% endwith %}
     </dl>
     <p class="monto">Monto recibido<br><strong>${{ abono.monto|floatformat:2 }} MXN</strong></p>
     {% if abono.referencia %}<p>Referencia: {{ abono.referencia }}</p>{% endif %}

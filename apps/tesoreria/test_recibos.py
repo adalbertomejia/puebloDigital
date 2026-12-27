@@ -1,4 +1,6 @@
 from apps.comites.test_helpers import asignar_cargo
+from uuid import uuid4
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -56,7 +58,7 @@ class RecibosTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 200)
 
     def test_abono_nuevo_ofrece_recibo_sin_cambiar_redireccion(self):
-        respuesta = self.client.post(reverse('acreditar_obligacion', args=[self.obligacion.pk]), {'monto': '10', 'fecha': '2026-10-29', 'notas': '', 'referencia': ''}, follow=True)
+        respuesta = self.client.post(reverse('acreditar_obligacion', args=[self.obligacion.pk]), {'monto': '10', 'fecha': '2026-10-29', 'notas': '', 'referencia': '', 'clave_recurso': str(uuid4())}, follow=True)
         nuevo = Abono.objects.latest('pk')
         self.assertEqual(Abono.objects.count(), 2)
         self.assertContains(respuesta, reverse('recibo_abono', args=[nuevo.folio_recibo]))
