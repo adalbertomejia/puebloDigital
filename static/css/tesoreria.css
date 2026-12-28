@@ -102,3 +102,61 @@
   .tesoreria-espacio .pd-obligaciones-table .tesoreria-fila__accion:empty { display: none; }
   .tesoreria-fila__etiqueta { display: block; font-size: .8rem; color: var(--pd-color-muted, #475569); }
 }
+
+/* Resumen de aportaciones */
+.aportaciones-vista { display: grid; min-width: 0; gap: .85rem; }
+.aportaciones-vista .contributions-layout { gap: 1rem; }
+.aportaciones-vista .contributions-layout > .contributions-layout__filters,
+.aportaciones-vista .contributions-layout > .aportaciones-cifras,
+.aportaciones-vista .contributions-layout > .contributions-layout__recent { grid-column: 1 / -1; }
+.aportaciones-vista .contributions-layout > * { order: initial; }
+.aportaciones-filtro { margin-top: .65rem; }
+.aportaciones-filtro > label:first-of-type { grid-column: auto; }
+.aportaciones-cifras > p { margin-top: .5rem; }
+.aportaciones-vista :is(.contributions-chart-card, .analytics-card) {
+  border-radius: 1.25rem;
+  box-shadow: var(--pd-shadow-soft);
+  overflow-wrap: anywhere;
+}
+.aportaciones-vista .summary-switcher { display: grid; justify-items: start; gap: .35rem; }
+.aportaciones-vista .summary-switcher__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  overflow: visible;
+  background: #eff5f3;
+}
+.aportaciones-vista .summary-switcher__tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .45rem .75rem;
+  border-radius: .65rem;
+  color: #174e42;
+  font-weight: 650;
+}
+.aportaciones-vista .summary-switcher__tabs a[aria-selected="true"] { background: #116457; color: #fff; }
+.aportaciones-vista .concept-slide__facts dd { font-variant-numeric: tabular-nums; }
+.aportaciones-vista .contributions-chart-card { align-self: start; }
+.aportaciones-vista .analytics-card__table table { width: 100%; min-width: 24rem; border-collapse: collapse; }
+.aportaciones-vista .analytics-card__table th { background: #eff5f3; color: #173c37; }
+.aportaciones-vista .analytics-card__table td { border-bottom: 1px solid var(--pd-color-border-subtle, #d6e0e9); }
+.aportaciones-vista .analytics-card__table td > span:not(.pd-tag) { display: block; }
+.aportaciones-vista .analytics-card__table :is(td,th):last-child { font-variant-numeric: tabular-nums; }
+.aportaciones-vista [hidden] { display: none !important; }
+.aportaciones-vista .contributions-chart__empty:not([hidden]) { display: grid; text-align: center; }
+.aportaciones-vista .contributions-chart:has([data-chart-empty]:not([hidden])) { height: auto; min-height: 5rem; }
+@media (max-width: 650px) {
+  .aportaciones-vista .contributions-layout { grid-template-columns: minmax(0, 1fr); }
+  .aportaciones-vista .summary-switcher__tabs a { flex: 1 1 auto; justify-content: center; }
+}
+@media print {
+  .aportaciones-vista .contributions-layout { display: block; }
+  .aportaciones-vista .contributions-layout > * { margin-top: .75rem; break-inside: avoid; }
+}
+@media (max-width: 650px) {
+  .aportaciones-filtro, .aportaciones-cifras .tesoreria-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .aportaciones-filtro > label:nth-of-type(3) { grid-column: 1 / -1; }
+  .aportaciones-vista .analytics-card__table table { min-width: 0; font-size: .82rem; }
+  .aportaciones-vista .analytics-card__table :is(td, th) { padding: .5rem .35rem; }
+}

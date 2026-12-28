@@ -23,9 +23,9 @@
   let currentConcept = 0;
 
   const copy = {
-    conceptos: ['Avance del concepto', 'Distribución del monto aportado frente al objetivo del concepto.'],
-    manzanas: ['Comparación por manzana', 'Comparación de las aportaciones registradas por manzana.'],
-    ciudadanos: ['Aportaciones por ciudadano', 'Aportaciones de los ciudadanos mostrados actualmente.'],
+    conceptos: ['Comparación por concepto', 'Hasta ocho conceptos con mayor importe registrado en la consulta.'],
+    manzanas: ['Comparación por manzana', 'Hasta ocho territorios en el orden del resumen.'],
+    ciudadanos: ['Aportaciones por ciudadano', 'Hasta ocho ciudadanos en el orden de la página actual.'],
   };
   const remember = (name, value) => {
     const url = new URL(window.location.href);
@@ -60,27 +60,27 @@
     clearChart();
     canvas.hidden = false;
     empty.hidden = true;
-    let config;
-    if (name === 'conceptos') {
-      const concept = data.conceptos[currentConcept];
-      if (!concept) return showEmpty('No hay conceptos disponibles para los filtros seleccionados.');
-      if (concept.objetivo === null) return showEmpty('Este concepto no tiene un objetivo financiero definido.');
-      config = {
-        type: 'doughnut',
-        data: { labels: ['Aportado', 'Restante'], datasets: [{ data: [concept.aportado, concept.restante], backgroundColor: ['#6fcf97', '#f59e91'], borderColor: '#ffffff', borderWidth: 3 }] },
-        options: { ...commonOptions, cutout: '66%', plugins: { ...commonOptions.plugins, legend: { position: 'bottom', labels: { usePointStyle: true, padding: 18 } }, tooltip: { callbacks: { label: context => `${context.label}: ${currency.format(context.raw)} (${concept.porcentaje.toFixed(1)}% alcanzado)` } } } },
-      };
-      canvas.setAttribute('aria-label', `Avance de ${concept.nombre}: ${currency.format(concept.aportado)} aportado y ${currency.format(concept.restante)} restante.${concept.superado ? ' Objetivo superado.' : ''}`);
-    } else {
-      const rows = data[name].filter(row => row.total > 0);
-      if (!rows.length) return showEmpty(name === 'manzanas' ? 'No hay manzanas con movimientos para los filtros seleccionados.' : 'No hay ciudadanos con aportaciones en la página actual.');
-      config = {
-        type: 'bar',
-        data: { labels: rows.map(row => row.nombre), datasets: [{ label: 'Total aportado', data: rows.map(row => row.total), backgroundColor: '#68a9cf', borderColor: '#397da7', borderWidth: 1, borderRadius: 6 }] },
-        options: { ...commonOptions, indexAxis: 'y', plugins: { ...commonOptions.plugins, legend: { display: false } }, scales: { x: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { callback: value => currency.format(value) } }, y: { grid: { display: false } } } },
-      };
-      canvas.setAttribute('aria-label', `${copy[name][0]}. ${rows.length} barras; los datos exactos están disponibles en la tarjeta contigua.`);
-    }
+    const rows = data[name].filter(row => row.total > 0);
+    if (!rows.length) return showEmpty('No hay importes positivos para graficar en esta consulta.');
+    const config = {
+      type: 'bar',
+      data: {
+        labels: rows.map(row => row.nombre),
+        datasets: [{ label: 'Abonos registrados', data: rows.map(row => row.total), backgroundColor: '#247567', borderRadius: 6 }],
+      },
+      options: {
+        ...commonOptions, indexAxis: 'y',
+        plugins: { ...commonOptions.plugins, legend: { display: false } },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#e2e8f0' }, ticks: { maxTicksLimit: 4, callback: value => currency.format(value) } },
+          y: { grid: { display: false }, ticks: { autoSkip: false, callback(value) {
+            const label = this.getLabelForValue(value);
+            return label.length > 24 ? label.slice(0, 23) + '…' : label;
+          } } },
+        },
+      },
+    };
+    canvas.setAttribute('aria-label', copy[name][0] + '. Consulta los importes exactos en el desglose.');
     chart = new window.Chart(canvas, config);
   };
 
@@ -91,7 +91,11 @@
     render(name);
   };
   tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => selectSummary(tab.dataset.summaryTab));
+    tab.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      selectSummary(tab.dataset.summaryTab);
+    });
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
@@ -114,7 +118,6 @@
       next.disabled = currentConcept === slides.length - 1;
       status.textContent = `Concepto ${currentConcept + 1} de ${slides.length}`;
       remember('concepto_indice', currentConcept + 1);
-      if (root.querySelector('[data-summary-tab="conceptos"]').getAttribute('aria-selected') === 'true') render('conceptos');
     };
     previous.addEventListener('click', () => show(currentConcept - 1));
     next.addEventListener('click', () => show(currentConcept + 1));

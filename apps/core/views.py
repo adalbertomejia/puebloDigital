@@ -1913,6 +1913,7 @@ def resumen_aportaciones(request):
         pagos_recibidos=Coalesce(Sum("monto", filter=Q(obligacion__concepto__naturaleza=ConceptoTesoreria.Naturalezas.PAGO)), cero),
         cooperaciones_recibidas=Coalesce(Sum("monto", filter=Q(obligacion__concepto__naturaleza=ConceptoTesoreria.Naturalezas.COOPERACION)), cero),
         ciudadanos_con_aportaciones=Count("obligacion__ciudadano", distinct=True),
+        importes_desconocidos=Count("pk", filter=Q(monto__isnull=True)),
     )
     por_concepto = base.values(
         "obligacion__concepto_id", "obligacion__concepto__concepto", "obligacion__concepto__naturaleza",
@@ -1933,7 +1934,7 @@ def resumen_aportaciones(request):
         "reciente": ("-ultima_aportacion", "-total_abonado", "obligacion__ciudadano_id"),
     }
     mayores_qs = mayores_qs.order_by(*ordenes_ciudadanos[orden_ciudadanos])
-    movimientos_qs = base.select_related("creado_por",
+    movimientos_qs = base.con_estado_reversion().select_related("creado_por",
         "obligacion__ciudadano", "obligacion__ciudadano__manzana", "obligacion__concepto",
         "obligacion__concepto__manzana", "obligacion__concepto__comite",
     ).order_by("-fecha", "-created_at", "-pk")
@@ -1959,7 +1960,7 @@ def resumen_aportaciones(request):
     por_manzana, fila_general = _resumen_territorial(base, filtros, incluir_inactivas, orden_manzanas)
     monto_ciudadanos_visible = sum((fila["total_abonado"] for fila in mayores), Decimal("0.00"))
     aportaciones_ciudadanos_visibles = sum(fila["cantidad_aportaciones"] for fila in mayores)
-    monto_movimientos_visible = sum((abono.monto for abono in movimientos), Decimal("0.00"))
+    monto_movimientos_visible = sum((abono.monto for abono in movimientos if abono.monto is not None), Decimal("0.00"))
     export_params = request.GET.copy()
     for parametro in ("page", "conceptos_page", "ciudadanos_pagina", "movimientos_pagina", *controles, "limite_ciudadanos", "limite_movimientos"):
         export_params.pop(parametro, None)
@@ -1971,6 +1972,9 @@ def resumen_aportaciones(request):
     if filtros["ciudadano"]:
         buscar_params["q"] = filtros["ciudadano"]
     params_retorno = {**{k: v for k, v in filtros.items() if v not in ("", "todos", "todas")}, **controles}
+    for pagina in ("ciudadanos_pagina", "movimientos_pagina"):
+        if request.GET.get(pagina):
+            params_retorno[pagina] = request.GET[pagina]
     return_to = f"{reverse('resumen_aportaciones')}?{urlencode(params_retorno)}"
     etiquetas_contexto = []
     if filtros["anio"].isdigit(): etiquetas_contexto.append(f"Año {filtros['anio']}")
@@ -1987,28 +1991,12 @@ def resumen_aportaciones(request):
     # El resumen por concepto es una agregación compacta: no carga obligaciones ni
     # ciudadanos individuales y permite recorrer el conjunto sin consultas N+1.
     conceptos_resumen = list(por_concepto)
-    # El objetivo financiero procede de las mismas obligaciones que alimentan
-    # las tarjetas de Tesorería. Se obtiene en una sola consulta agrupada para
-    # que la visualización no introduzca accesos por concepto (N+1).
-    objetivos = limitar_finanzas(ObligacionCiudadano.objects.filter(
-        concepto_id__in=[fila["obligacion__concepto_id"] for fila in conceptos_resumen],
-    ), request.user, "concepto__comite_id").exclude(estado=ObligacionCiudadano.Estados.CANCELADO).values(
-        "concepto_id"
-    ).annotate(total=Sum("monto_asignado"))
-    objetivos_por_concepto = {fila["concepto_id"]: fila["total"] for fila in objetivos}
-    datos_grafica_conceptos = []
     for fila in conceptos_resumen:
         fila["tesoreria_url"] = reverse("tesoreria_concepto_detalle", args=[fila["obligacion__concepto_id"]])
-        objetivo = objetivos_por_concepto.get(fila["obligacion__concepto_id"])
-        restante = max(objetivo - fila["total_recibido"], Decimal("0.00")) if objetivo is not None else None
-        datos_grafica_conceptos.append({
-            "nombre": fila["obligacion__concepto__concepto"],
-            "aportado": float(fila["total_recibido"]),
-            "objetivo": float(objetivo) if objetivo is not None else None,
-            "restante": float(restante) if restante is not None else None,
-            "porcentaje": float((fila["total_recibido"] / objetivo * 100) if objetivo else 0),
-            "superado": bool(objetivo is not None and fila["total_recibido"] > objetivo),
-        })
+    datos_grafica_conceptos = [
+        {"nombre": fila["obligacion__concepto__concepto"], "total": float(fila["total_recibido"])}
+        for fila in conceptos_resumen[:8]
+    ]
     conceptos_page = _pagina_aportaciones(request, conceptos_resumen, "conceptos_page", 10)
     compatibles = {k: v for k, v in filtros.items() if k in {"naturaleza", "alcance", "manzana", "comite", "mes", "anio"} and v not in ("todos", "todas", "")}
     if fila_general: fila_general["tesoreria_url"] = f"{reverse('tesoreria_operativa')}?{urlencode({**compatibles, 'alcance': 'GENERAL'})}"
@@ -2074,11 +2062,17 @@ def resumen_aportaciones(request):
             filtros, controles, excluir=("orden_manzanas", "incluir_manzanas_inactivas"),
         ),
         "etiquetas_contexto": etiquetas_contexto,
+        "resumen_filtros_avanzados": any(filtros[k] not in ("", "todos", "todas")
+                                       for k in ("alcance", "manzana", "comite", "concepto", "ciudadano")),
+        "tabs_resumen": [
+            {"nombre": nombre, "etiqueta": etiqueta, "url": "?" + urlencode({**params_retorno, "resumen": nombre}) + "#summary-switcher-label"}
+            for nombre, etiqueta in (("conceptos", "Por concepto"), ("manzanas", "Por manzana"), ("ciudadanos", "Por ciudadano"))
+        ],
         "return_to": return_to,
         "datos_grafica": {
             "conceptos": datos_grafica_conceptos,
-            "manzanas": datos_grafica_manzanas,
-            "ciudadanos": datos_grafica_ciudadanos,
+            "manzanas": datos_grafica_manzanas[:8],
+            "ciudadanos": datos_grafica_ciudadanos[:8],
         },
     })
 

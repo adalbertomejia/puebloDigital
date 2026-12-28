@@ -697,6 +697,14 @@ class ResumenAportacionesTests(TestCase):
         self.assertNotContains(response, "Generar obligaciones")
         self.assertNotContains(response, "Acreditar abono")
 
+    def test_grafica_y_totales_comparten_el_filtro_de_aportaciones(self):
+        respuesta = self.get({"naturaleza": "PAGO"})
+        datos = respuesta.context["datos_grafica"]["conceptos"]
+        self.assertEqual(sum(fila["total"] for fila in datos), float(respuesta.context["metricas"]["total_recibido"]))
+        self.assertContains(respuesta, "Importes brutos por fecha de abono")
+        self.assertContains(respuesta, "naturaleza=PAGO")
+        self.assertTrue(all("objetivo" not in fila for fila in datos))
+
     def test_estados_vacios_son_especificos(self):
         Abono.objects.all().delete()
         response = self.get()
