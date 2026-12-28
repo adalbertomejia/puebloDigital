@@ -12,7 +12,7 @@
     url.search = new URLSearchParams(data).toString();
     return url;
   };
-  async function update(destination, mode = 'push') {
+  async function update(destination, mode = 'push', focusTarget) {
     const url = new URL(destination, location.href);
     if (url.origin !== location.origin || url.pathname !== initialPath) return location.assign(url);
     cancel();
@@ -41,7 +41,9 @@
       if (mode === 'push') history.pushState({pdLive: true}, '', url);
       if (mode === 'replace') history.replaceState({pdLive: true}, '', url);
       document.dispatchEvent(new CustomEvent('pd:updated'));
-      if (focus) {
+      if (focusTarget) {
+        document.getElementById(focusTarget)?.focus();
+      } else if (focus) {
         const field = focus.id ? document.getElementById(focus.id) : main.querySelectorAll('form')[focus.form]?.elements.namedItem(focus.name);
         if (field?.focus) {
           field.focus({preventScroll: true});
@@ -87,7 +89,7 @@
     if (!link || !enabled()?.contains(link) || link.hasAttribute('data-full-navigation') || link.target || link.download || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.getAttribute('href')?.startsWith('#')) return;
     const url = new URL(link.href);
     if (url.origin !== location.origin || url.pathname !== initialPath) return;
-    event.preventDefault(); update(url);
+    event.preventDefault(); update(url, 'push', link.dataset.focusTarget);
   });
   window.addEventListener('popstate', () => update(location.href, 'none'));
 })();

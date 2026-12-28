@@ -28,8 +28,8 @@ class BuscarAportacionesForm(DashboardFormMixin, forms.Form):
         required=False, label="Estado de la obligación",
         choices=[("todos", "Todos"), *ObligacionCiudadano.Estados.choices],
     )
-    fecha_inicial = forms.DateField(required=False, label="Fecha inicial", widget=forms.DateInput(attrs={"type": "date"}))
-    fecha_final = forms.DateField(required=False, label="Fecha final", widget=forms.DateInput(attrs={"type": "date"}))
+    fecha_inicial = forms.DateField(required=False, label="Fecha inicial", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
+    fecha_final = forms.DateField(required=False, label="Fecha final", widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}))
     importe_minimo = forms.DecimalField(required=False, min_value=0, label="Importe mínimo")
     importe_maximo = forms.DecimalField(required=False, min_value=0, label="Importe máximo")
     orden = forms.ChoiceField(required=False, choices=[
@@ -62,7 +62,7 @@ class ConceptoTesoreriaForm(DashboardFormMixin, forms.ModelForm):
     class Meta:
         model = ConceptoTesoreria
         fields = ["naturaleza", "alcance", "manzana", "comite", "concepto", "descripcion", "monto_individual", "fecha", "anio_periodo"]
-        widgets = {"fecha": forms.DateInput(attrs={"type": "date"}), "descripcion": forms.Textarea(attrs={"rows": 4})}
+        widgets = {"fecha": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}), "descripcion": forms.Textarea(attrs={"rows": 4})}
         labels = {
             "naturaleza": "Pago o Cooperación",
             "alcance": "Alcance",
@@ -93,7 +93,7 @@ class AbonoForm(DashboardFormMixin, forms.ModelForm):
     class Meta:
         model = Abono
         fields = ["monto", "fecha", "referencia", "notas"]
-        widgets = {"fecha": forms.DateInput(attrs={"type": "date"}), "notas": forms.Textarea(attrs={"rows": 3})}
+        widgets = {"fecha": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}), "notas": forms.Textarea(attrs={"rows": 3})}
         labels = {"monto": "Monto a abonar", "fecha": "Fecha", "notas": "Notas"}
 
     def __init__(self, *args, obligacion=None, usuario=None, **kwargs):

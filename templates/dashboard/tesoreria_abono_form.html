@@ -1,19 +1,19 @@
-{% extends 'dashboard/base_dashboard.html' %}
+{% extends 'dashboard/tesoreria_base.html' %}
 {% block title %}Registrar abono{% endblock %}
-{% block content %}
+{% block tesoreria_content %}
 <a class="pd-button pd-button--secondary expediente-regreso" href="{{ next }}">← Volver a la consulta</a>
-<section class="pd-panel expediente-identidad" aria-labelledby="abono-titulo">
+<section class="tesoreria-card tesoreria-encabezado" aria-labelledby="abono-titulo">
   <div>
     <h1 id="abono-titulo">Registrar abono</h1>
     <p><strong>{{ obligacion.ciudadano.nombre_completo }}</strong></p>
     <p class="pd-muted">{{ obligacion.concepto.concepto }} · {{ obligacion.concepto.comite }}</p>
   </div>
-  <dl class="expediente-fichas">
-    <div><dt>Monto asignado</dt><dd>{% if obligacion.monto_asignado is None %}Desconocido{% else %}${{ obligacion.monto_asignado|floatformat:2 }}{% endif %}</dd></div>
-    <div><dt>Total abonado</dt><dd>{% if hay_importes_desconocidos %}Desconocido{% else %}${{ obligacion.total_abonado|floatformat:2 }}{% endif %}</dd></div>
-    <div><dt>Saldo actual</dt><dd>{% if hay_importes_desconocidos or obligacion.monto_asignado is None %}Por revisar{% else %}${{ obligacion.saldo_pendiente|floatformat:2 }}{% endif %}</dd></div>
+  <dl class="tesoreria-resumen">
+    <div class="tesoreria-card"><dt>Monto asignado</dt><dd>{% if obligacion.monto_asignado is None %}Desconocido{% else %}${{ obligacion.monto_asignado|floatformat:2 }}{% endif %}</dd></div>
+    <div class="tesoreria-card"><dt>Total abonado</dt><dd>{% if hay_importes_desconocidos %}Desconocido{% else %}${{ obligacion.total_abonado|floatformat:2 }}{% endif %}</dd></div>
+    <div class="tesoreria-card"><dt>Saldo actual</dt><dd>{% if hay_importes_desconocidos or obligacion.monto_asignado is None %}Por revisar{% else %}${{ obligacion.saldo_pendiente|floatformat:2 }}{% endif %}</dd></div>
   </dl>
-  <form method="post" class="space-y-4">
+  <form method="post" class="tesoreria-form">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
     {% if correccion %}
@@ -27,14 +27,14 @@
     </div>
   </form>
 </section>
-<section class="pd-panel expediente-historial" aria-labelledby="abonos-previos">
+<section class="tesoreria-card expediente-historial" aria-labelledby="abonos-previos">
   <h2 id="abonos-previos" class="pd-section-title">Historial de abonos</h2>
   <ul class="expediente-registros">
     {% for abono in abonos %}
       <li>
         <strong>{% if abono.monto is None %}Importe desconocido{% else %}${{ abono.monto|floatformat:2 }}{% endif %} · {{ abono.fecha }}{% if abono.revertido %} · Revertido{% endif %}</strong>
         {% if abono.notas %}<p>{{ abono.notas }}</p>{% endif %}
-        {% include 'dashboard/components/autoria_financiera.html' with registro=abono %}
+        {% include 'dashboard/components/autoria_financiera.html' with registro=abono ocultar_recibo=True %}
         {% if abono.folio_recibo %}<a class="expediente-documento" href="{% url 'recibo_abono' abono.folio_recibo %}">Ver recibo {{ abono.folio_recibo }}</a>{% endif %}
       </li>
     {% empty %}<li>Sin abonos previos.</li>{% endfor %}

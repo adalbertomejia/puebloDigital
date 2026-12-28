@@ -1654,9 +1654,13 @@ def tesoreria_operativa(request):
     filtros = _filtros_tesoreria(request.GET)
     for concepto in chain(pagos_page.object_list, cooperaciones_page.object_list):
         concepto.puede_modificar = _can_modify_tesoreria(request.user, concepto)
+    filtros_base = _filtros_tesoreria({})
+    hay_filtros = filtros != filtros_base
     context = {
         "pagos_page": pagos_page, "cooperaciones_page": cooperaciones_page,
-        "metricas": metricas, "filtros": filtros,
+        "metricas": metricas, "filtros": filtros, "hay_filtros": hay_filtros,
+        "filtros_avanzados": any(filtros[campo] != filtros_base[campo]
+                                 for campo in ("naturaleza", "alcance", "manzana", "mes", "anio", "comite")),
         "meses": MESES,
         "anios": limitar_finanzas(ConceptoTesoreria.objects.all(), request.user).dates("fecha", "year", order="DESC"),
         "comites": comites_financieros(request.user), "manzanas": Manzana.objects.order_by("nombre"),
@@ -2243,18 +2247,35 @@ def tesoreria_concepto_detalle(request, pk):
     concepto.cantidad_cancelada = metricas["canceladas"]
     obligaciones = anotar_obligaciones(limitar_finanzas(ObligacionCiudadano.objects.filter(concepto=concepto), request.user, "concepto__comite_id"))
     obligaciones = aplicar_filtros_obligaciones(obligaciones, request.GET).prefetch_related(
-        Prefetch("abonos", queryset=Abono.objects.select_related("creado_por").order_by("-fecha", "-created_at"))
+        Prefetch("abonos", queryset=Abono.objects.con_estado_reversion().select_related("creado_por").order_by("-fecha", "-created_at"))
     )
     page = Paginator(obligaciones, 25).get_page(request.GET.get("page"))
     page.previous_querystring = _page_querystring(request, "page", page.previous_page_number()) if page.has_previous() else ""
     page.next_querystring = _page_querystring(request, "page", page.next_page_number()) if page.has_next() else ""
-    export_params = request.GET.copy(); export_params.pop("page", None)
+    export_params = request.GET.copy()
+    export_params.pop("page", None)
+    export_params.pop("return_to", None)
     filtros = _filtros_obligaciones(request.GET)
+    listado = reverse("tesoreria_operativa")
+    retorno = request.GET.get("return_to", "")
+    if not (url_has_allowed_host_and_scheme(retorno, allowed_hosts=set())
+            and urlsplit(retorno).path == listado):
+        retorno = listado
+    filtros_base = _filtros_obligaciones({})
+    can_abonar = (
+        puede_operar_finanzas(request.user)
+        and limitar_cobros(ObligacionCiudadano.objects.filter(concepto=concepto), request.user).exists()
+    )
     return render(request, "dashboard/tesoreria_detalle.html", {
         "concepto": concepto, "obligaciones": page.object_list, "page_obj": page, "filtros": filtros,
+        "retorno_tesoreria": retorno,
+        "detalle_sin_filtros": request.path + ("?" + urlencode({"return_to": retorno}) if retorno != listado else ""),
+        "hay_filtros": filtros != filtros_base,
+        "filtros_avanzados": any(filtros[campo] != filtros_base[campo]
+                                 for campo in ("manzana", "sexo", "rango_edad", "motivo_alta", "saldo")),
         "metricas": metricas, "manzanas": Manzana.objects.order_by("nombre"), "sexos": Ciudadano.Sexos.choices,
         "motivos_alta": Ciudadano.MotivosAlta.choices, "can_modify": _can_modify_tesoreria(request.user, concepto),
-        "can_abonar": puede_operar_finanzas(request.user) and not es_delegado_operativo(request.user),
+        "can_abonar": can_abonar,
         "export_querystring": export_params.urlencode(), "current_querystring": export_params.urlencode(),
     })
 

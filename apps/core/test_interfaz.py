@@ -4,6 +4,7 @@ from datetime import date
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 from apps.agua.models import Toma
 from apps.comites.models import Comite, UsuarioApp, PerfilAcceso
 from apps.core.models import Ciudadano, Manzana
@@ -70,10 +71,24 @@ class InterfazOperativaTests(TestCase):
                 self.assertEqual(respuesta.context["return_to"], retorno)
                 self.assertContains(respuesta, f'href="{retorno.replace("&", "&amp;")}"')
 
+    def test_detalle_tesoreria_conserva_filtros_pagina_y_tarjeta_al_volver(self):
+        listado = reverse("tesoreria_operativa")
+        detalle = reverse("tesoreria_concepto_detalle", args=[self.obligacion.concepto_id])
+        origen = f"{listado}?q=Cuota&pagina_conceptos=2#concepto-{self.obligacion.concepto_id}"
+        respuesta = self.client.get(detalle, {"return_to": origen, "estado": "PENDIENTE"})
+        self.assertEqual(respuesta.context["retorno_tesoreria"], origen)
+        self.assertContains(respuesta, origen.replace("&", "&amp;"))
+        self.assertNotIn("return_to", respuesta.context["export_querystring"])
+
+        respuesta = self.client.get(detalle, {"return_to": "//externo.example/tesoreria/"})
+        self.assertEqual(respuesta.context["retorno_tesoreria"], listado)
+
     def test_abono_conserva_consulta_y_solo_acepta_destinos_del_flujo(self):
         registrar = reverse("acreditar_obligacion", args=[self.obligacion.pk])
         selector = reverse("seleccionar_obligacion") + "?buscar=Ana"
-        self.assertEqual(self.client.get(registrar, {"next": selector}).context["next"], selector)
+        respuesta = self.client.get(registrar, {"next": selector})
+        self.assertEqual(respuesta.context["next"], selector)
+        self.assertContains(respuesta, f'value="{timezone.localdate().isoformat()}"')
         respuesta = self.client.get(registrar, {"next": "//externo.example"})
         self.assertEqual(
             respuesta.context["next"],

@@ -1,0 +1,4 @@
+{% extends "dashboard/base_dashboard.html" %}
+{% load static %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/tesoreria.css' %}">{% endblock %}
+{% block content %}<div class="tesoreria-espacio">{% block tesoreria_content %}{% endblock %}</div>{% endblock %}

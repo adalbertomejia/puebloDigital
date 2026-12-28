@@ -1,0 +1,41 @@
+<article class="tesoreria-card tesoreria-concepto" id="concepto-{{ c.pk }}" aria-labelledby="titulo-concepto-{{ c.pk }}">
+  <header>
+    <div class="tesoreria-etiquetas">
+      {% include "dashboard/components/alcance_badge.html" with evento=c %}
+      <span class="pd-tag {% if c.estado_general == 'SIN_GENERAR' %}pd-tag--neutral{% elif c.estado_general == 'CON_PENDIENTES' %}pd-tag--warning{% else %}pd-tag--success{% endif %}">
+        {% if c.estado_general == 'SIN_GENERAR' %}Sin obligaciones generadas{% elif c.estado_general == 'CON_PENDIENTES' %}Con pendientes{% else %}Completado{% endif %}
+      </span>
+    </div>
+    <h3 id="titulo-concepto-{{ c.pk }}">{{ c.concepto }}</h3>
+    <p class="tesoreria-contexto">{{ c.comite.nombre }} · <time datetime="{{ c.fecha|date:'Y-m-d' }}">{{ c.fecha|date:"j M Y" }}</time></p>
+  </header>
+  {% if c.cantidad_obligaciones %}
+    <dl class="tesoreria-cifras">
+      <div class="tesoreria-cifra--saldo"><dt>Saldo pendiente</dt><dd>${{ c.saldo_pendiente|floatformat:2 }}</dd></div>
+      <div><dt>Abonado</dt><dd>${{ c.total_abonado|floatformat:2 }}</dd></div>
+    </dl>
+    <p class="tesoreria-contexto">{{ c.cantidad_pagada }} pagadas · {{ c.cantidad_pendiente }} pendientes{% if c.cantidad_cancelada %} · {{ c.cantidad_cancelada }} canceladas{% endif %}</p>
+  {% else %}
+    {% if c.faena_id or c.junta_id %}
+      <p class="tesoreria-contexto">Las obligaciones se generan desde la captura de asistencia.</p>
+    {% else %}
+      <dl class="tesoreria-cifras"><div><dt>Monto base por persona</dt><dd>${{ c.monto_individual|floatformat:2 }}</dd></div></dl>
+    {% endif %}
+  {% endif %}
+  <footer class="tesoreria-acciones">
+    <a class="pd-button pd-button--primary" href="{% url 'tesoreria_concepto_detalle' c.pk %}?return_to={{ request.get_full_path|urlencode }}%23concepto-{{ c.pk }}" aria-label="Ver detalle de {{ c.concepto }}">Ver detalle</a>
+    {% if c.puede_modificar %}
+      <details class="tesoreria-menu">
+        <summary>Más acciones</summary>
+        <div class="tesoreria-menu__opciones">
+          <a class="pd-button pd-button--secondary" href="{% url 'editar_concepto_tesoreria' c.pk %}">Editar concepto</a>
+          {% if not c.faena_id and not c.junta_id %}
+            <form method="post" action="{% url 'generar_obligaciones_tesoreria' c.pk %}">{% csrf_token %}
+              <button class="pd-button pd-button--secondary">{% if c.cantidad_obligaciones %}Generar faltantes{% else %}Generar obligaciones{% endif %}</button>
+            </form>
+          {% endif %}
+        </div>
+      </details>
+    {% endif %}
+  </footer>
+</article>

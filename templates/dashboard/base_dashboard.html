@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{% static 'css/pueblo-digital.css' %}">
   {{ form.media.css }}
+  {% block extra_head %}{% endblock %}
 </head>
 <body class="app-shell">
   <a class="pd-skip-link" href="#contenido-principal">Saltar al contenido principal</a>

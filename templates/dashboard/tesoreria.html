@@ -1,27 +1,34 @@
-{% extends 'dashboard/base_dashboard.html' %}
+{% extends 'dashboard/tesoreria_base.html' %}
 {% load static %}
 {% block title %}Tesorería{% endblock %}
-{% block content %}
-{% if can_modify %}{% url 'crear_concepto_tesoreria' as crear_tesoreria_url %}{% endif %}
-{% include 'dashboard/components/module_header.html' with title='Tesorería' subtitle='Administra pagos, cooperaciones, obligaciones y abonos.' icon='💵' color='green' action_url=crear_tesoreria_url action_label='Nuevo concepto' %}
-<p class="mb-4">{% if can_abonar %}<a class="pd-button pd-button--success" href="{% url 'seleccionar_obligacion' %}">Registrar abono de un ciudadano</a>{% endif %} <a class="pd-button pd-button--secondary" href="{% url 'buscar_recibo' %}">Buscar recibo por folio</a></p>
-<section class="grid md:grid-cols-4 gap-4 mb-6">
-  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Total asignado{% if manzana_activa %} en {{ manzana_activa }}{% endif %}</p><p class="text-2xl font-bold">${{ metricas.total_asignado|floatformat:2 }}</p></article>
-  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Total abonado{% if manzana_activa %} en {{ manzana_activa }}{% endif %}</p><p class="text-2xl font-bold">${{ metricas.total_abonado|floatformat:2 }}</p></article>
-  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Saldo pendiente</p><p class="text-2xl font-bold">${{ metricas.saldo_pendiente|floatformat:2 }}</p><p class="text-xs text-slate-500">Cumplimiento: {{ metricas.porcentaje_cumplimiento }}%</p></article>
-  <article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Ciudadanos con obligaciones pendientes</p><p class="text-2xl font-bold">{{ metricas.ciudadanos_pendientes }}</p></article>
-</section>
-<section class="bg-white rounded-2xl border p-4 md:p-5 mb-6">
-<form method="get" class="grid md:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-<label class="text-sm font-medium">Buscar<input type="search" name="q" value="{{ filtros.q }}" class="mt-1 w-full rounded-lg border-slate-300" placeholder="Concepto, descripción o comité"></label>
+{% block tesoreria_content %}
+<header class="tesoreria-card tesoreria-encabezado">
+  <h1>Tesorería</h1>
+  <div class="tesoreria-acciones">
+    {% if can_abonar %}<a class="pd-button pd-button--primary" href="{% url 'seleccionar_obligacion' %}">Registrar abono</a>{% endif %}
+    <a class="pd-button {% if can_abonar %}pd-button--secondary{% else %}pd-button--primary{% endif %}" href="{% url 'buscar_recibo' %}">Buscar recibo por folio</a>
+    {% if can_modify %}<a class="pd-button pd-button--secondary" href="{% url 'crear_concepto_tesoreria' %}">Nuevo concepto</a>{% endif %}
+  </div>
+</header>
+<dl class="tesoreria-resumen" aria-label="Resumen de los conceptos filtrados">
+  <div class="tesoreria-card tesoreria-card--enfasis"><dt>Saldo pendiente{% if manzana_activa %} · {{ manzana_activa }}{% endif %}</dt><dd>${{ metricas.saldo_pendiente|floatformat:2 }}</dd><dt>Cumplimiento</dt><dd class="tesoreria-resumen__secundario">{{ metricas.porcentaje_cumplimiento }}%</dd></div>
+  <div class="tesoreria-card"><dt>Total abonado</dt><dd>${{ metricas.total_abonado|floatformat:2 }}</dd></div>
+  <div class="tesoreria-card"><dt>Total asignado</dt><dd>${{ metricas.total_asignado|floatformat:2 }}</dd></div>
+  <div class="tesoreria-card"><dt>Ciudadanos con obligaciones pendientes</dt><dd>{{ metricas.ciudadanos_pendientes }}</dd></div>
+</dl>
+<section class="tesoreria-card" aria-label="Filtrar conceptos">
+<form method="get" class="tesoreria-filtro">
+<label class="text-sm font-medium">Buscar concepto<input type="search" name="q" value="{{ filtros.q }}" class="mt-1 w-full rounded-lg border-slate-300" placeholder="Concepto, descripción o comité"></label>
+<label class="text-sm font-medium">Estado<select name="estado" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="SIN_GENERAR" {% if filtros.estado == 'SIN_GENERAR' %}selected{% endif %}>Sin generar</option><option value="CON_PENDIENTES" {% if filtros.estado == 'CON_PENDIENTES' %}selected{% endif %}>Con pendientes</option><option value="COMPLETADO" {% if filtros.estado == 'COMPLETADO' %}selected{% endif %}>Completados</option></select></label>
+<details class="tesoreria-filtro__avanzado"{% if filtros_avanzados %} open{% endif %}><summary>Más filtros{% if filtros_avanzados %} · activos{% endif %}</summary><div class="tesoreria-filtro__campos">
 <label class="text-sm font-medium">Naturaleza<select name="naturaleza" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="PAGO" {% if filtros.naturaleza == 'PAGO' %}selected{% endif %}>Pago</option><option value="COOPERACION" {% if filtros.naturaleza == 'COOPERACION' %}selected{% endif %}>Cooperación</option></select></label>
 <label class="text-sm font-medium">Alcance<select name="alcance" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="GENERAL" {% if filtros.alcance == 'GENERAL' %}selected{% endif %}>Toda la comunidad</option><option value="MANZANA" {% if filtros.alcance == 'MANZANA' %}selected{% endif %}>Por manzana</option></select></label>
 <label class="text-sm font-medium">Manzana<select name="manzana" class="mt-1 w-full rounded-lg border-slate-300"><option value="todas">Todas las manzanas</option>{% for m in manzanas %}<option value="{{ m.pk }}" {% if filtros.manzana == m.pk|stringformat:'s' %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
-<label class="text-sm font-medium">Estado<select name="estado" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="SIN_GENERAR" {% if filtros.estado == 'SIN_GENERAR' %}selected{% endif %}>Sin generar</option><option value="CON_PENDIENTES" {% if filtros.estado == 'CON_PENDIENTES' %}selected{% endif %}>Con pendientes</option><option value="COMPLETADO" {% if filtros.estado == 'COMPLETADO' %}selected{% endif %}>Completados</option></select></label>
 <label class="text-sm font-medium">Mes<select name="mes" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option>{% for v,n in meses %}<option value="{{ v }}" {% if filtros.mes == v|stringformat:'s' %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
 <label class="text-sm font-medium">Año<select name="anio" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option>{% for a in anios %}<option value="{{ a.year }}" {% if filtros.anio == a.year|stringformat:'s' %}selected{% endif %}>{{ a.year }}</option>{% endfor %}</select></label>
 {% if comites|length > 1 %}<label class="text-sm font-medium">Comité<select name="comite" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option>{% for c in comites %}<option value="{{ c.pk }}" {% if filtros.comite == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select></label>{% endif %}
-<div class="flex flex-wrap gap-2"><button class="pd-button pd-button--primary">Aplicar</button><a href="{% url 'tesoreria_operativa' %}" class="pd-button pd-button--secondary">Limpiar filtros</a><a href="{% url 'exportar_tesoreria_csv' %}{% if export_querystring %}?{{ export_querystring }}{% endif %}" class="pd-button pd-button--complementary">Exportar CSV</a></div>
+</div></details>
+<div class="tesoreria-acciones"><button class="pd-button pd-button--primary">Buscar</button>{% if hay_filtros %}<a href="{% url 'tesoreria_operativa' %}" class="pd-button pd-button--secondary">Limpiar filtros</a>{% endif %}<a href="{% url 'exportar_tesoreria_csv' %}{% if export_querystring %}?{{ export_querystring }}{% endif %}" class="pd-button pd-button--secondary">Exportar CSV</a></div>
 </form></section>
 <div id="conceptos-paginados">{% include "dashboard/partials/_conceptos_paginados.html" %}</div>
 {% endblock %}

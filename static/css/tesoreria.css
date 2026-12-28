@@ -1,0 +1,104 @@
+.tesoreria-espacio { display: grid; min-width: 0; gap: clamp(.85rem, 2vw, 1.4rem); }
+.tesoreria-card {
+  min-width: 0;
+  padding: clamp(1rem, 2.2vw, 1.5rem);
+  background: var(--pd-color-surface, #fff);
+  border: 1px solid var(--pd-color-border-subtle, #d6e0e9);
+  border-radius: 1.25rem;
+  box-shadow: var(--pd-shadow-soft);
+  overflow-wrap: anywhere;
+}
+.tesoreria-espacio h1, .tesoreria-espacio h2, .tesoreria-espacio h3,
+.tesoreria-espacio p, .tesoreria-espacio dl, .tesoreria-espacio dd { margin: 0; }
+.tesoreria-espacio .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tesoreria-encabezado { display: grid; gap: .65rem; }
+.tesoreria-espacio h1 { font-size: clamp(1.6rem, 3vw, 2.25rem); line-height: 1.16; font-weight: 750; }
+.tesoreria-espacio h2 { font-size: 1.2rem; font-weight: 700; }
+.tesoreria-espacio .treasury-concept-group__title { margin: 0; letter-spacing: normal; text-transform: none; }
+.tesoreria-contexto { color: var(--pd-color-muted, #475569); font-size: .9rem; }
+.tesoreria-descripcion { max-width: 72ch; }
+.tesoreria-etiquetas, .tesoreria-acciones, .tesoreria-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; }
+.tesoreria-grupo { justify-content: space-between; margin-bottom: .85rem; }
+.tesoreria-grupo > span { font-size: .9rem; color: var(--pd-color-muted, #475569); }
+.tesoreria-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.tesoreria-resumen .tesoreria-card { padding: .9rem 1rem; }
+.tesoreria-resumen dt, .tesoreria-cifras dt { font-size: .875rem; color: var(--pd-color-muted, #475569); }
+.tesoreria-resumen dd { font-size: clamp(1.2rem, 2vw, 1.55rem); font-weight: 750; }
+.tesoreria-resumen dd, .tesoreria-cifras dd { font-variant-numeric: tabular-nums; }
+.tesoreria-card--enfasis, .tesoreria-cifra--saldo { background: #eff5f3; color: #173c37; border-color: #c9ddd6; }
+.tesoreria-concepto { display: flex; flex-direction: column; align-items: stretch; gap: .75rem; scroll-margin-top: 1rem; }
+.tesoreria-concepto:target { outline: 2px solid #247567; outline-offset: 3px; }
+.tesoreria-concepto h3 { margin: .55rem 0 .2rem; font-size: 1.18rem; line-height: 1.25; font-weight: 750; }
+.tesoreria-concepto footer { margin-top: auto; }
+.tesoreria-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .5rem; }
+.tesoreria-cifras > div { border-radius: .75rem; padding: .6rem .7rem; }
+.tesoreria-cifras dd { font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.tesoreria-espacio .pd-button, .tesoreria-volver { min-height: 44px; }
+.tesoreria-volver { display: inline-flex; align-items: center; justify-self: start; color: #144877; text-decoration: underline; }
+.tesoreria-acciones .pd-button--primary { background: #116457; border-color: #116457; color: #fff; }
+.tesoreria-acciones .pd-button--primary:hover { background: #0b5046; }
+.tesoreria-acciones details[open] { flex-basis: 100%; }
+.tesoreria-menu summary, .tesoreria-filtro summary { cursor: pointer; min-height: 44px; padding: .65rem .25rem; font-weight: 600; color: #174e42; }
+.tesoreria-menu__opciones { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; padding: .65rem 0; }
+.tesoreria-encabezado .tesoreria-menu__opciones { display: grid; justify-items: start; }
+.tesoreria-menu__opciones a:not(.pd-button), .pd-obligaciones-table__historial a { color: #116457; text-decoration: underline; }
+.tesoreria-filtro, .tesoreria-filtro__campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .7rem 1rem; align-items: end; }
+.tesoreria-filtro > label:first-of-type { grid-column: span 2; }
+.tesoreria-filtro > .tesoreria-acciones, .tesoreria-filtro__avanzado { grid-column: 1 / -1; }
+.tesoreria-filtro__avanzado { border-top: 1px solid var(--pd-color-border-subtle, #d6e0e9); }
+.tesoreria-filtro label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 600; }
+.tesoreria-filtro input, .tesoreria-filtro select, .tesoreria-form input:not([type=checkbox]), .tesoreria-form select { min-height: 44px; min-width: 0; max-width: 100%; }
+.tesoreria-filtro input, .tesoreria-filtro select {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #7a8999;
+  border-radius: .65rem;
+  padding: .5rem .65rem;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}
+.pd-obligaciones-table__historial li > span { display: block; color: var(--pd-color-muted, #475569); }
+.tesoreria-form { display: grid; gap: .85rem; max-width: 46rem; }
+.tesoreria-espacio :focus-visible { outline: 3px solid #185c91; outline-offset: 3px; }
+.tesoreria-espacio .pd-table-container { max-width: 100%; }
+@media (max-width: 680px) {
+  .tesoreria-filtro > label:first-of-type { grid-column: 1 / -1; }
+  .tesoreria-grupo { gap: .35rem .7rem; }
+  .tesoreria-espacio .treasury-concept-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  .tesoreria-acciones, .tesoreria-filtro, .tesoreria-volver, .tesoreria-menu, .tesoreria-espacio .concept-pagination { display: none !important; }
+  .tesoreria-card { break-inside: avoid; box-shadow: none; }
+}
+.tesoreria-resumen .tesoreria-resumen__secundario { font-size: 1rem; }
+.tesoreria-fila__etiqueta { display: none; }
+@media (max-width: 760px) {
+  .tesoreria-espacio .pd-obligaciones-table { display: block; min-width: 0; width: 100%; }
+  .tesoreria-espacio .pd-obligaciones-table colgroup { display: none; }
+  .tesoreria-espacio .pd-obligaciones-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tesoreria-espacio .pd-obligaciones-table tbody { display: grid; gap: .75rem; }
+  .tesoreria-espacio .pd-obligaciones-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: .65rem;
+    border: 1px solid var(--pd-color-border-subtle, #d6e0e9);
+    border-radius: .85rem;
+  }
+  .tesoreria-espacio .pd-obligaciones-table td { border: 0; padding: .45rem; }
+  .tesoreria-espacio .pd-obligaciones-table td.pd-obligaciones-table__importe { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .tesoreria-fila__persona, .tesoreria-fila__accion { grid-column: 1 / -1; }
+  .tesoreria-espacio .pd-obligaciones-table .tesoreria-fila__accion:empty { display: none; }
+  .tesoreria-fila__etiqueta { display: block; font-size: .8rem; color: var(--pd-color-muted, #475569); }
+}

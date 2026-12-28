@@ -1,51 +1,96 @@
-{% extends 'dashboard/base_dashboard.html' %}{% block title %}Detalle de Tesorería{% endblock %}{% block content %}
-{% include "dashboard/components/acciones_consulta.html" %}
-<section class="mb-6"><a class="text-sm text-indigo-600" href="{% url 'tesoreria_operativa' %}">← Volver a Tesorería</a><h3 class="text-2xl font-bold">{{ concepto.concepto }}</h3><div class="text-slate-500 flex flex-wrap gap-2"><span>{{ concepto.get_naturaleza_display }}</span>{% include "dashboard/components/alcance_badge.html" with evento=concepto %}<span>{{ concepto.comite.nombre }} · {{ metricas.estado_general_label }}</span></div><div class="mt-3 text-sm bg-white border rounded-xl p-4">{% include 'dashboard/components/autoria_financiera.html' with registro=concepto %}<a class="text-teal-700 underline" href="{% url 'actividad_financiera' %}?concepto={{ concepto.pk }}">Ver actividad de este concepto</a><p>{{ concepto.descripcion|default:'Sin descripción' }}</p><p>Fecha: {{ concepto.fecha }} · Año del periodo: {{ concepto.anio_periodo|default:concepto.fecha.year }}{% if concepto.faena_id or concepto.junta_id %} · Importes individuales según Capturar asistencia{% else %} · Monto base: ${{ concepto.monto_individual|floatformat:2 }}{% endif %}</p></div></section>
-<section class="grid md:grid-cols-4 gap-4 mb-6">
-<article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Obligaciones</p><p class="text-2xl font-bold">{{ metricas.total }}</p><p class="text-xs">{{ metricas.pagadas }} pagadas · {{ metricas.pendientes }} pendientes · {{ metricas.canceladas }} canceladas</p></article>
-<article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Total asignado</p><p class="text-2xl font-bold">${{ metricas.total_asignado|floatformat:2 }}</p></article>
-<article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Total abonado / saldo</p><p class="text-xl font-bold">${{ metricas.total_abonado|floatformat:2 }} / ${{ metricas.saldo_pendiente|floatformat:2 }}</p></article>
-<article class="bg-white p-4 rounded-xl border"><p class="text-xs text-slate-500">Cumplimiento</p><p class="text-2xl font-bold">{{ metricas.porcentaje_cumplimiento }}%</p><p class="text-xs">Canceladas excluidas</p></article></section>
-<section class="bg-white rounded-2xl border p-4 mb-4"><form method="get" class="grid md:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+{% extends 'dashboard/tesoreria_base.html' %}
+{% block title %}{{ concepto.concepto }} · Tesorería{% endblock %}
+{% block tesoreria_content %}
+<a class="tesoreria-volver" href="{{ retorno_tesoreria }}">← Volver a Tesorería</a>
+<header class="tesoreria-card tesoreria-encabezado">
+  <div class="tesoreria-etiquetas">
+    <span class="pd-tag pd-tag--neutral">{{ concepto.get_naturaleza_display }}</span>
+    {% include "dashboard/components/alcance_badge.html" with evento=concepto %}
+    <span class="pd-tag {% if metricas.estado_general == 'COMPLETADO' %}pd-tag--success{% elif metricas.estado_general == 'CON_PENDIENTES' %}pd-tag--warning{% else %}pd-tag--neutral{% endif %}">{{ metricas.estado_general_label }}</span>
+  </div>
+  <h1>{{ concepto.concepto }}</h1>
+  <p class="tesoreria-contexto">{{ concepto.comite.nombre }} · {{ concepto.fecha|date:"j M Y" }} · Periodo {{ concepto.anio_periodo|default:concepto.fecha.year }}</p>
+  {% if concepto.descripcion %}<p class="tesoreria-descripcion">{{ concepto.descripcion|linebreaksbr }}</p>{% endif %}
+  <div class="tesoreria-acciones">
+    {% if can_modify and not metricas.total and not concepto.faena_id and not concepto.junta_id %}
+      <form method="post" action="{% url 'generar_obligaciones_tesoreria' concepto.pk %}">{% csrf_token %}<button class="pd-button pd-button--primary">Generar obligaciones</button></form>
+    {% elif metricas.total %}<a class="pd-button pd-button--primary" href="#obligaciones">Buscar obligación</a>{% endif %}
+    {% if can_modify %}<a class="pd-button pd-button--secondary" href="{% url 'editar_concepto_tesoreria' concepto.pk %}">Editar concepto</a>{% endif %}
+  </div>
+  <details class="tesoreria-menu">
+    <summary>Datos y seguimiento del concepto</summary>
+    <div class="tesoreria-menu__opciones">
+      {% if concepto.faena_id or concepto.junta_id %}<p>Los importes individuales se determinan en la captura de asistencia.</p>{% else %}<p>Monto base por persona: ${{ concepto.monto_individual|floatformat:2 }}</p>{% endif %}
+      {% include 'dashboard/components/autoria_financiera.html' with registro=concepto %}
+      <a href="{% url 'actividad_financiera' %}?concepto={{ concepto.pk }}">Ver actividad del concepto</a>
+      {% if can_modify and metricas.total and not concepto.faena_id and not concepto.junta_id %}
+        <form method="post" action="{% url 'generar_obligaciones_tesoreria' concepto.pk %}">{% csrf_token %}<button class="pd-button pd-button--secondary">Generar faltantes</button></form>
+      {% endif %}
+      {% include "dashboard/components/acciones_consulta.html" %}
+    </div>
+  </details>
+</header>
+{% if metricas.total %}
+<dl class="tesoreria-resumen" aria-label="Resumen del concepto completo">
+  <div class="tesoreria-card tesoreria-card--enfasis"><dt>Saldo pendiente</dt><dd>${{ metricas.saldo_pendiente|floatformat:2 }}</dd></div>
+  <div class="tesoreria-card"><dt>Total abonado</dt><dd>${{ metricas.total_abonado|floatformat:2 }}</dd></div>
+  <div class="tesoreria-card"><dt>Total asignado</dt><dd>${{ metricas.total_asignado|floatformat:2 }}</dd></div>
+  <div class="tesoreria-card"><dt>Obligaciones</dt><dd>{{ metricas.total }}</dd></div><div class="tesoreria-card"><dt>Cumplimiento</dt><dd>{{ metricas.porcentaje_cumplimiento }}%</dd><dd class="tesoreria-contexto tesoreria-resumen__secundario">{{ metricas.pagadas }} pagadas · {{ metricas.pendientes }} pendientes · {{ metricas.canceladas }} canceladas</dd></div>
+</dl>
+{% endif %}
+<section class="tesoreria-card" id="obligaciones" aria-labelledby="obligaciones-titulo">
+<h2 id="obligaciones-titulo" tabindex="-1">Obligaciones ciudadanas</h2>
+{% if metricas.total %}
+<div class="tesoreria-grupo tesoreria-contexto"><p>{{ page_obj.paginator.count }} resultado{{ page_obj.paginator.count|pluralize }}{% if hay_filtros %} · filtros activos{% endif %}</p></div>
+<form method="get" class="tesoreria-filtro">
+  {% if request.GET.return_to %}<input type="hidden" name="return_to" value="{{ retorno_tesoreria }}">{% endif %}
 <label class="text-sm font-medium">Buscar ciudadano<input name="q" value="{{ filtros.q }}" class="mt-1 w-full rounded-lg border-slate-300" placeholder="Nombre o contrato"></label>
 <label class="text-sm font-medium">Estado<select name="estado" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="PENDIENTE" {% if filtros.estado == 'PENDIENTE' %}selected{% endif %}>Pendiente</option><option value="PAGADO" {% if filtros.estado == 'PAGADO' %}selected{% endif %}>Pagado</option><option value="CANCELADO" {% if filtros.estado == 'CANCELADO' %}selected{% endif %}>Cancelado</option></select></label>
+<details class="tesoreria-filtro__avanzado"{% if filtros_avanzados %} open{% endif %}><summary>Más filtros{% if filtros_avanzados %} · activos{% endif %}</summary><div class="tesoreria-filtro__campos">
 <label class="text-sm font-medium">Manzana actual<select name="manzana" class="mt-1 w-full rounded-lg border-slate-300"><option value="todas">Todas</option>{% for m in manzanas %}<option value="{{ m.pk }}" {% if filtros.manzana == m.pk|stringformat:'s' %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></label>
 <label class="text-sm font-medium">Sexo<select name="sexo" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option>{% for v,n in sexos %}<option value="{{ v }}" {% if filtros.sexo == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
 <label class="text-sm font-medium">Edad<select name="rango_edad" class="mt-1 w-full rounded-lg border-slate-300"><option value="todas">Todas las edades</option><option value="menores_18" {% if filtros.rango_edad == 'menores_18' %}selected{% endif %}>Menores de 18</option><option value="18_29" {% if filtros.rango_edad == '18_29' %}selected{% endif %}>18 a 29</option><option value="30_49" {% if filtros.rango_edad == '30_49' %}selected{% endif %}>30 a 49</option><option value="50_64" {% if filtros.rango_edad == '50_64' %}selected{% endif %}>50 a 64</option><option value="65_mas" {% if filtros.rango_edad == '65_mas' %}selected{% endif %}>65 años o más</option><option value="sin_informacion" {% if filtros.rango_edad == 'sin_informacion' %}selected{% endif %}>Sin información</option></select></label>
 <label class="text-sm font-medium">Motivo de alta<select name="motivo_alta" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option>{% for v,n in motivos_alta %}<option value="{{ v }}" {% if filtros.motivo_alta == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
 <label class="text-sm font-medium">Saldo<select name="saldo" class="mt-1 w-full rounded-lg border-slate-300"><option value="todos">Todos</option><option value="con_saldo" {% if filtros.saldo == 'con_saldo' %}selected{% endif %}>Con saldo</option><option value="sin_saldo" {% if filtros.saldo == 'sin_saldo' %}selected{% endif %}>Sin saldo</option></select></label>
-<div class="flex flex-wrap gap-2"><button class="pd-button pd-button--primary">Aplicar</button><a class="pd-button pd-button--secondary" href="{% url 'tesoreria_concepto_detalle' concepto.pk %}">Limpiar</a><a class="pd-button pd-button--complementary" href="{% url 'exportar_obligaciones_tesoreria_csv' concepto.pk %}{% if export_querystring %}?{{ export_querystring }}{% endif %}">Exportar CSV</a></div></form></section>
-<section class="pd-table-container" role="region" aria-label="Obligaciones ciudadanas; desplázate horizontalmente en pantallas pequeñas" tabindex="0">
-  <table class="pd-table pd-obligaciones-table">
-    <caption>Obligaciones ciudadanas</caption>
+</div></details>
+<div class="tesoreria-acciones"><button class="pd-button pd-button--primary">Buscar</button>{% if hay_filtros %}<a class="pd-button pd-button--secondary" href="{{ detalle_sin_filtros }}">Limpiar filtros</a>{% endif %}<a class="pd-button pd-button--secondary" href="{% url 'exportar_obligaciones_tesoreria_csv' concepto.pk %}{% if export_querystring %}?{{ export_querystring }}{% endif %}">Exportar CSV</a></div>
+</form>
+{% else %}
+<p class="tesoreria-contexto">{% if concepto.faena_id or concepto.junta_id %}Las obligaciones se generan desde la captura de asistencia.{% else %}Aún no se han generado obligaciones para este concepto.{% endif %}</p>
+{% endif %}
+</section>
+{% if metricas.total %}
+<section class="pd-table-container" role="region" aria-label="Resultados de obligaciones ciudadanas">
+  <table class="pd-table pd-obligaciones-table" role="table">
+    <caption class="sr-only">Obligaciones ciudadanas</caption>
     <colgroup><col class="pd-obligaciones-table__ciudadano"><col><col><col><col><col></colgroup>
-    <thead><tr>
-      <th scope="col">Ciudadano</th>
-      <th scope="col" class="pd-obligaciones-table__importe">Total abonado</th>
-      <th scope="col" class="pd-obligaciones-table__importe">Saldo</th>
-      <th scope="col">Estado</th>
-      <th scope="col">Último abono</th>
-      <th scope="col">Acciones</th>
+    <thead role="rowgroup"><tr role="row">
+      <th scope="col" role="columnheader">Ciudadano</th>
+      <th scope="col" role="columnheader" class="pd-obligaciones-table__importe">Total abonado</th>
+      <th scope="col" role="columnheader" class="pd-obligaciones-table__importe">Saldo</th>
+      <th scope="col" role="columnheader">Estado</th>
+      <th scope="col" role="columnheader">Último abono</th>
+      <th scope="col" role="columnheader">Acciones</th>
     </tr></thead>
-    <tbody>
+    <tbody role="rowgroup">
       {% for o in obligaciones %}
-        <tr>
-          <td>
+        <tr role="row">
+          <td role="cell" class="tesoreria-fila__persona">
             {% if puede_consultar_padron %}<a class="text-teal-700 underline" href="{% url 'perfil_ciudadano' o.ciudadano_id %}?return_to={{ request.get_full_path|urlencode }}" aria-label="Ver expediente de {{ o.ciudadano.nombre_completo }}">{{ o.ciudadano.nombre_completo }}</a>{% else %}{{ o.ciudadano.nombre_completo }}{% endif %}
             {% if o.toma_id %}<span class="block text-xs text-slate-500">Toma: {{ o.numero_toma_registrado }} · Contrato: {{ o.numero_contrato_registrado|default:"Sin contrato" }}</span>{% endif %}
             <details class="pd-obligaciones-table__historial">
               <summary class="text-xs text-indigo-600 cursor-pointer">Historial de abonos</summary>
-              <ul>{% for a in o.abonos.all %}<li>{{ a.fecha }} · ${{ a.monto|floatformat:2 }} · {{ a.notas|default:'Sin notas' }}{% include 'dashboard/components/autoria_financiera.html' with registro=a %}</li>{% empty %}<li>Sin abonos.</li>{% endfor %}</ul>
+              <ul>{% for a in o.abonos.all %}<li><a href="{% url 'recibo_abono' a.folio_recibo %}">{{ a.folio_recibo }}</a> · {{ a.fecha|date:"j M Y" }} · {% if a.monto is None %}Importe desconocido{% else %}${{ a.monto|floatformat:2 }}{% endif %}{% if a.revertido %} <span class="pd-tag pd-tag--warning">Revertido</span>{% endif %}{% if a.notas %}<p>{{ a.notas }}</p>{% endif %}{% include 'dashboard/components/autoria_financiera.html' with registro=a ocultar_recibo=True %}</li>{% empty %}<li>Sin abonos.</li>{% endfor %}</ul>
             </details>
           </td>
-          <td class="pd-obligaciones-table__importe">${{ o.total_abonado_calc|floatformat:2 }}</td>
-          <td class="pd-obligaciones-table__importe">${{ o.saldo_pendiente_calc|floatformat:2 }}</td>
-          <td><span class="pd-tag {% if o.estado == 'PAGADO' %}pd-tag--success{% elif o.estado == 'PENDIENTE' %}pd-tag--warning{% else %}pd-tag--neutral{% endif %}">{{ o.get_estado_display }}</span></td>
-          <td>{{ o.ultimo_abono|date:'d/m/Y'|default:'Sin abonos' }}</td>
-          <td>{% if can_abonar and o.estado == 'PENDIENTE' %}<a class="pd-button pd-button--success pd-button--sm" href="{% url 'acreditar_obligacion' o.pk %}?next={{ request.get_full_path|urlencode }}">Acreditar</a>{% endif %}</td>
+          <td role="cell" class="pd-obligaciones-table__importe"><span class="tesoreria-fila__etiqueta" aria-hidden="true">Total abonado</span>${{ o.total_abonado_calc|floatformat:2 }}</td>
+          <td role="cell" class="pd-obligaciones-table__importe"><span class="tesoreria-fila__etiqueta" aria-hidden="true">Saldo</span>${{ o.saldo_pendiente_calc|floatformat:2 }}</td>
+          <td role="cell"><span class="pd-tag {% if o.estado == 'PAGADO' %}pd-tag--success{% elif o.estado == 'PENDIENTE' %}pd-tag--warning{% else %}pd-tag--neutral{% endif %}">{{ o.get_estado_display }}</span></td>
+          <td role="cell"><span class="tesoreria-fila__etiqueta" aria-hidden="true">Último abono</span>{{ o.ultimo_abono|date:'d/m/Y'|default:'Sin abonos' }}</td>
+          <td role="cell" class="tesoreria-fila__accion">{% if can_abonar and o.estado == 'PENDIENTE' %}<a class="pd-button pd-button--success pd-button--sm" href="{% url 'acreditar_obligacion' o.pk %}?next={{ request.get_full_path|urlencode }}">Registrar abono</a>{% endif %}</td>
         </tr>
-      {% empty %}<tr><td colspan="6">No se encontraron obligaciones con los filtros seleccionados.</td></tr>{% endfor %}
+      {% empty %}<tr role="row"><td role="cell" class="tesoreria-fila__persona" colspan="6">No se encontraron obligaciones con los filtros seleccionados.</td></tr>{% endfor %}
     </tbody>
   </table>
 </section>
-{% if page_obj.has_other_pages %}<div class="mt-6 flex gap-2">{% if page_obj.has_previous %}<a class="rounded bg-white border px-3 py-2" href="?{{ page_obj.previous_querystring }}">Anterior</a>{% endif %}<span class="px-3 py-2">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="rounded bg-white border px-3 py-2" href="?{{ page_obj.next_querystring }}">Siguiente</a>{% endif %}</div>{% endif %}{% endblock %}
+{% if page_obj.has_other_pages %}<div class="mt-6 flex gap-2">{% if page_obj.has_previous %}<a class="rounded bg-white border px-3 py-2" href="?{{ page_obj.previous_querystring }}">Anterior</a>{% endif %}<span class="px-3 py-2">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="rounded bg-white border px-3 py-2" href="?{{ page_obj.next_querystring }}">Siguiente</a>{% endif %}</div>{% endif %}{% endif %}{% endblock %}

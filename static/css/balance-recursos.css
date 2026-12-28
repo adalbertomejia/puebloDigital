@@ -59,3 +59,14 @@
 .balance-informe-acciones { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .75rem; }
 .balance-informe-acciones .pd-consulta-tools { margin: 0; }
 .balance-workspace :focus-visible, .balance-nav--modulo :focus-visible { outline: 3px solid #185c91; outline-offset: 3px; }
+
+.balance-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .75rem;
+}
+.balance-metrics .balance-card { padding: clamp(.9rem, 2vw, 1.25rem); }
+.balance-metrics .balance-card h2 { font-size: .95rem; margin-bottom: .4rem; }
+.balance-heading--acciones > * { min-width: 0; }
+.balance-dl > div { flex-wrap: wrap; gap: .2rem 1rem; }
+.balance-dl dd { white-space: normal; overflow-wrap: anywhere; }
+@media print { .balance-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
